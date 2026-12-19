@@ -65,3 +65,6 @@ textarea.field{resize:vertical}
 .login .status{min-height:20px;margin-top:10px;font-size:14px;color:#a3412f}
 @media(max-width:760px){.post{grid-template-columns:1fr}.post-img{max-width:320px}.grid-settings{grid-template-columns:1fr}}
 @media(max-width:650px){.wrap{padding:16px 14px 50px}.card{padding:18px}.brand em{display:none}}
+.check{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px}
+#ownForm .field{margin:4px 0 6px}
+video.post-img{background:#000;aspect-ratio:9/16;object-fit:contain}

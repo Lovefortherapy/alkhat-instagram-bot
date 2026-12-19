@@ -2,17 +2,20 @@
 //   1. keeps the Instagram token fresh
 //   2. moves drafts whose posting time passed without approval to the next free time
 //   3. publishes approved posts whose time has come (only approved ones, never drafts)
-//   4. drafts new posts so the next `ahead` posting times each have one, and emails the
+//   4. writes captions for the shop's own posts added without one
+//   5. drafts new posts so the next `ahead` posting times each have one, and emails the
 //      notification address that posts are waiting for approval
-import { getConnection, publishImage, refreshIfDue } from './instagram.mjs'
+import { getConnection, publishMedia, refreshIfDue } from './instagram.mjs'
+import { makePoster } from './poster.mjs'
 import {
   allPosts, cleanHashtags, firstFreeSlot, freeSlots, fullCaption, getSettings, holdsSlot, images, libraryPhotos,
-  newPost, saveImage, savePost, siteUrl, social,
+  mediaUrl, newPost, saveImage, savePost, siteUrl, social,
 } from './store.mjs'
 import { slotLabel } from './time.mjs'
 import { geminiConfigured, makeImage, nextTheme, writePost } from './writer.mjs'
 import { sendEmail } from './email.mjs'
 
+const localDay = (iso, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
 const LATE_LIMIT_MS = 3 * 60 * 60 * 1000 // an approved post may go out up to 3 hours after its time
 const LOCK_MS = 14 * 60 * 1000
 const MAX_NEW_PER_RUN = 4
@@ -43,6 +46,8 @@ export async function runSocial({ now = Date.now() } = {}) {
       const tooLate = post.status === 'approved' && post.slot && now - Date.parse(post.slot) > LATE_LIMIT_MS && !post.postNow
       if ((post.status === 'draft' && late) || tooLate) {
         post.slot = firstFreeSlot(settings, posts.filter((p) => p !== post), now)
+        // A seasonal post (the Christmas Reel) is not moved past its last day: it is left out.
+        if (post.latestDay && post.slot && localDay(post.slot, settings.timezone) > post.latestDay) Object.assign(post, { status: 'skipped', slot: null })
         await savePost(post)
         report.moved++
       }
@@ -58,8 +63,9 @@ export async function runSocial({ now = Date.now() } = {}) {
       }
       await savePost({ ...post, status: 'publishing', error: null })
       try {
-        const result = await publishImage(connection, {
-          imageUrl: `${siteUrl()}/api/image/${post.imageKey}`,
+        const result = await publishMedia(connection, {
+          mediaType: post.mediaType || 'image',
+          mediaUrl: mediaUrl(post),
           caption: fullCaption(post),
           altText: post.altText,
         })
@@ -73,7 +79,19 @@ export async function runSocial({ now = Date.now() } = {}) {
       await savePost(post)
     }
 
-    // 4. Draft new posts for free posting times.
+    // 4. Captions for the shop's own posts that were added without one.
+    posts = await allPosts()
+    for (const post of posts.filter((p) => p.needsCaption && holdsSlot(p))) {
+      if (!geminiConfigured()) break
+      try {
+        await captionOwnPost(settings, post, posts)
+      } catch (err) {
+        console.error('Writing a caption failed', err)
+        report.errors.push(`Caption: ${err.message}`)
+      }
+    }
+
+    // 5. Draft new posts for free posting times.
     posts = await allPosts()
     const free = freeSlots(settings, posts, now).slice(0, MAX_NEW_PER_RUN)
     const fresh = []
@@ -106,11 +124,17 @@ export async function draftPost(settings, slot) {
   const photo = (await libraryPhotos()).filter((p) => !p.usedBy).sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))[0]
   const photoBytes = photo ? Buffer.from(await images().get(photo.imageKey, { type: 'arrayBuffer' })) : null
   const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photo: photoBytes })
-  let imageKey = photo?.imageKey
-  if (!photo) {
-    const bytes = await makeImage(written.imagePrompt || theme)
-    imageKey = await saveImage(bytes)
+  const picture = photoBytes || (await makeImage(written.imagePrompt || theme))
+  let framed = null
+  if (settings.posterFrame) {
+    try {
+      framed = makePoster({ photo: picture, headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business })
+    } catch (err) {
+      // Better a post without the frame than no post.
+      console.error('Making the poster frame failed', err)
+    }
   }
+  const imageKey = framed ? await saveImage(framed) : photo ? photo.imageKey : await saveImage(picture)
   const post = newPost({
     slot,
     theme,
@@ -119,6 +143,8 @@ export async function draftPost(settings, slot) {
     altText: written.altText,
     imageKey,
     imageSource: photo ? 'photo' : 'ai',
+    ownsImage: !photo || !!framed, // the picture was made for this post (deleted with it)
+    framed: !!framed,
     photoId: photo?.id || null,
   })
   // Double-check the time is still free (a person may have used "Post now" meanwhile).
@@ -127,6 +153,17 @@ export async function draftPost(settings, slot) {
   await savePost(post)
   if (photo) await social().setJSON(`library/${photo.id}`, { ...photo, usedBy: post.id })
   return post
+}
+
+// A post the shop made itself (a finished poster or a Reel) that was added without a caption:
+// Gemini writes one from the picture (for a video, a frame of it).
+async function captionOwnPost(settings, post, posts) {
+  const cover = Buffer.from(await images().get(post.imageKey, { type: 'arrayBuffer' }))
+  const recent = posts.filter((p) => p.id !== post.id && p.caption).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const written = await writePost({ business: settings.business, theme: post.mediaType === 'video' ? 'A Reel (short video) the shop made' : 'A finished post the shop made', recentCaptions: recent.map((p) => p.caption), photo: cover, kind: 'own' })
+  const fresh = await social().get(`posts/${post.id}`, { type: 'json' })
+  if (!fresh || !fresh.needsCaption) return // edited meanwhile
+  await savePost({ ...fresh, caption: written.caption, hashtags: fresh.hashtags.length ? fresh.hashtags : cleanHashtags(written.hashtags), altText: fresh.altText || written.altText, needsCaption: false })
 }
 
 async function notify(settings, fresh) {

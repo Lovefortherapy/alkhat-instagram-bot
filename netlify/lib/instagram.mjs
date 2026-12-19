@@ -68,18 +68,23 @@ export async function refreshIfDue(connection) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// Publishes one picture post. imageUrl must be a public JPEG URL that Instagram can download.
-export async function publishImage(connection, { imageUrl, caption, altText }) {
-  const params = { image_url: imageUrl, caption }
-  if (altText) params.alt_text = altText.slice(0, 1000)
+// Publishes one post: a picture (mediaType "image") or a Reel (mediaType "video").
+// mediaUrl must be a public address Instagram can download: a JPEG, or an MP4 for a Reel.
+export async function publishMedia(connection, { mediaType, mediaUrl, caption, altText }) {
+  const video = mediaType === 'video'
+  const params = video
+    ? { media_type: 'REELS', video_url: mediaUrl, caption, share_to_feed: 'true' }
+    : { image_url: mediaUrl, caption, ...(altText ? { alt_text: altText.slice(0, 1000) } : {}) }
   const container = await call(`/${connection.userId}/media`, { method: 'POST', params, token: connection.token })
-  // Instagram prepares the picture first. Pictures are usually ready in seconds; give it up to 5 minutes.
-  for (let i = 0; i < 30; i++) {
-    const { status_code: status } = await call(`/${container.id}`, { params: { fields: 'status_code' }, token: connection.token })
+  // Instagram prepares the media first: pictures in seconds, videos can take minutes. Wait up to 10 minutes.
+  let status = ''
+  for (let i = 0; i < 60; i++) {
+    ;({ status_code: status } = await call(`/${container.id}`, { params: { fields: 'status_code' }, token: connection.token }))
     if (status === 'FINISHED') break
-    if (status === 'ERROR' || status === 'EXPIRED') throw new Error(`Instagram could not prepare the picture (${status}).`)
+    if (status === 'ERROR' || status === 'EXPIRED') throw new Error(`Instagram could not prepare the ${video ? 'video' : 'picture'} (${status}).`)
     await wait(i < 5 ? 2000 : 10000)
   }
+  if (status !== 'FINISHED') throw new Error(`Instagram was still preparing the ${video ? 'video' : 'picture'} after 10 minutes. Try again later.`)
   const published = await call(`/${connection.userId}/media_publish`, { method: 'POST', params: { creation_id: container.id }, token: connection.token })
   let permalink = null
   try {
