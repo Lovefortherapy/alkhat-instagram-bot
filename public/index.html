@@ -33,6 +33,12 @@
     <div id="topBody"></div>
   </section>
 
+  <section class="card hidden" id="starterCard">
+    <h2>Your planned posts</h2>
+    <p class="sub">Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next Tuesday and Thursday posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.</p>
+    <div id="starterBody"></div>
+  </section>
+
   <section class="card">
     <h2>Waiting for your OK <span class="count" id="draftCount"></span></h2>
     <p class="sub">Edit the caption or hashtags if you like, then press Approve. Not happy? Write a different one.</p>
@@ -46,8 +52,24 @@
   </section>
 
   <section class="card">
+    <h2>Add your own post</h2>
+    <p class="sub">A finished poster or a video (posted as a Reel). Leave the caption empty and the bot writes one.</p>
+    <form id="ownForm">
+      <label class="lbl" for="ownFile">Picture or video</label>
+      <input class="field" id="ownFile" type="file" accept="image/*,video/mp4,video/quicktime">
+      <label class="lbl" for="ownCaption">Caption (optional)</label>
+      <textarea class="field" id="ownCaption" rows="4"></textarea>
+      <label class="lbl" for="ownTags">Hashtags (optional)</label>
+      <input class="field" id="ownTags" placeholder="#AlKhatAutoPolishing #KhorFakkan">
+      <label class="lbl" for="ownTime">When</label>
+      <select class="field" id="ownTime"></select>
+      <div class="row-left"><button class="btn" type="submit">Add to the queue</button><span class="meta" id="ownStatus" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="card">
     <h2>Photos of your work</h2>
-    <p class="sub">Real photos get more bookings than AI pictures. Upload before and after shots and the bot writes posts about them.</p>
+    <p class="sub">Real photos get more bookings than AI pictures. Upload photos of cars you worked on: the bot writes a post about each and puts it in the poster frame.</p>
     <label class="btn small upload">＋ Upload photos<input id="photoInput" type="file" accept="image/*" multiple></label>
     <span class="meta" id="uploadStatus" role="status"></span>
     <div id="libraryBody"></div>

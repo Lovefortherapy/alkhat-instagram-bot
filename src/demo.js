@@ -1,105 +1,93 @@
-// Sample data for /?demo=1 and local files: three drafts, one approved post, one posted.
-// Nothing is sent anywhere. The pictures are drawn in the browser as placeholders.
-// The published site uses src/demo-off.js instead (no demo).
+// Sample data for the preview build (`npm run build:preview`, then open public/index.html):
+// two drafts the bot made from photos of the shop's work (in the poster frame) and the shop's
+// planned posts, ready to load. Nothing is sent anywhere.
+// The published site uses src/demo-off.js instead (no preview).
 import { nextSlots } from '../netlify/lib/time.mjs'
 import { DEFAULT_SETTINGS } from '../netlify/lib/defaults.mjs'
+import { STARTER } from '../netlify/lib/starter.mjs'
 
-const pictures = {}
-function picture(key, hue) {
-  if (pictures[key]) return pictures[key]
-  const c = Object.assign(document.createElement('canvas'), { width: 400, height: 500 })
-  const g = c.getContext('2d')
-  const bg = g.createLinearGradient(0, 0, 400, 500)
-  bg.addColorStop(0, `hsl(${hue},45%,12%)`); bg.addColorStop(1, `hsl(${hue},55%,28%)`)
-  g.fillStyle = bg; g.fillRect(0, 0, 400, 500)
-  const shine = g.createRadialGradient(140, 170, 10, 140, 170, 260)
-  shine.addColorStop(0, '#ffffffcc'); shine.addColorStop(0.25, '#ffffff33'); shine.addColorStop(1, '#ffffff00')
-  g.fillStyle = shine; g.beginPath(); g.ellipse(200, 300, 230, 120, -0.2, 0, Math.PI * 2); g.fill()
-  g.fillStyle = '#ffffffb0'; g.font = '600 18px sans-serif'; g.textAlign = 'center'
-  g.fillText('Sample picture', 200, 470)
-  return (pictures[key] = c.toDataURL('image/jpeg', 0.8))
-}
+const DEMO_IMAGES = { framed1: '../src/demo-assets/framed-jeep.jpg', framed2: '../src/demo-assets/framed-interior.jpg' }
 
 const SAMPLES = [
   {
-    theme: 'Care tip: how to keep paint looking new in the local climate (sun, heat, sand and dust)',
-    caption: `Dubai sun is tough on paint. Here is how to fight back ☀️
+    theme: 'Showcase: the deep gloss and mirror finish after a car body polish',
+    caption: `That wet-look gloss never gets old ✨ This Jeep Rubicon left our bay with paint as deep as the day it was new.
 
-Wash in the shade, early morning or evening, never on hot paint. Rinse off sand before you touch the surface, or you grind it into the clear coat. And a proper polish with protection on top keeps UV from dulling your colour.
+Bring your car in today 📍 Saih Al Khor, Khor Fakkan
+📞 050 779 9698
 
-Want that showroom gloss back? Send us a DM to book.
+لمعة ما تنمل منها ✨ جيب روبيكون طلع من عندنا وطلاؤه كأنه جديد.
 
-شمس دبي قاسية على طلاء سيارتك ☀️
-
-اغسل سيارتك في الظل، في الصباح الباكر أو المساء، ولا تغسلها والطلاء ساخن. أزل الرمل بالماء قبل لمس السطح حتى لا يخدش الطبقة الشفافة. والتلميع الاحترافي مع طبقة حماية يحمي اللون من أشعة الشمس.
-
-تريد اللمعة من جديد؟ راسلنا لحجز موعدك.`,
-    hashtags: ['#AlkhatAutoPolishing', '#CarPolishing', '#CarCare', '#DubaiCars', '#CarDetailing', '#PaintProtection', '#UAECars', '#تلميع_سيارات', '#دبي', '#عناية_بالسيارات', '#CeramicCoating', '#DetailingDubai'],
-    imageSource: 'ai', hue: 210,
+أحضر سيارتك اليوم 📍 سيح الخور، خورفكان
+📞 050 779 9698`,
+    hashtags: ['#AlKhatAutoPolishing', '#KhorFakkan', '#خورفكان', '#CarPolishing', '#تلميع_سيارات', '#JeepRubicon', '#CarDetailing'],
+    imageKey: 'framed1',
   },
   {
-    theme: 'Myth or fact about car paint, polishing, waxing or ceramic coating',
-    caption: `Myth: "Polishing removes paint, so it ruins your car." ❌
+    theme: 'Service spotlight: interior cleaning (seats, dashboard, doors, centre console)',
+    caption: `Red leather, spotless console 🧽 Interior cleaning that makes every drive feel new.
 
-Fact: a correct polish removes a tiny layer of clear coat to level out swirls and light scratches, so light reflects evenly again. Done by hand with the right pads and checks, it is safe and the gloss is unreal.
+Bring your car in today 📍 Saih Al Khor, Khor Fakkan
+📞 050 779 9698
 
-Curious what your car can look like? DM us.
+جلد أحمر وكونسول نظيف 🧽 تنظيف داخلي يخلي كل مشوار كأنه أول مرة.
 
-خرافة: "التلميع يزيل الطلاء ويخرب السيارة" ❌
-
-الحقيقة: التلميع الصحيح يزيل طبقة رقيقة جدًا من الطبقة الشفافة ليخفي الخدوش الدائرية والخدوش الخفيفة، فيعكس الضوء بشكل متساوٍ. عندما يتم بالأدوات الصحيحة يكون آمنًا والنتيجة مذهلة.
-
-راسلنا لتعرف كيف ستبدو سيارتك.`,
-    hashtags: ['#AlkhatAutoPolishing', '#PaintCorrection', '#SwirlRemoval', '#CarPolishing', '#DubaiCarCare', '#CarDetailing', '#تلميع', '#سيارات_دبي', '#UAE'],
-    imageSource: 'ai', hue: 0,
-  },
-  {
-    theme: 'Showcase: the deep gloss and mirror finish after a polish',
-    caption: `Fresh out of the bay and shining like glass ✨
-
-Full machine polish, panel by panel, then sealed for protection. Look at those reflections.
-
-Your car is next. Send us a DM to book your slot.
-
-خرجت للتو وتلمع مثل الزجاج ✨
-
-تلميع كامل بالماكينة قطعة قطعة، ثم طبقة حماية. شوف الانعكاسات!
-
-الدور على سيارتك. راسلنا لحجز موعدك.`,
-    hashtags: ['#AlkhatAutoPolishing', '#MirrorFinish', '#CarPolishing', '#Detailing', '#DubaiCars', '#تلميع_سيارات', '#دبي'],
-    imageSource: 'photo', hue: 30,
+أحضر سيارتك اليوم 📍 سيح الخور، خورفكان
+📞 050 779 9698`,
+    hashtags: ['#AlKhatAutoPolishing', '#KhorFakkan', '#خورفكان', '#InteriorCleaning', '#تنظيف_داخلي', '#CarCare'],
+    imageKey: 'framed2',
   },
 ]
 
 let db = null
 function seed() {
-  const slots = nextSlots(DEFAULT_SETTINGS.slots, DEFAULT_SETTINGS.timezone, Date.now(), 4)
+  const slots = nextSlots(DEFAULT_SETTINGS.slots, DEFAULT_SETTINGS.timezone, Date.now(), 12)
   const now = new Date().toISOString()
-  const mk = (s, i, extra) => ({ id: 'demo' + i, slot: slots[i], createdAt: now, updatedAt: now, imageKey: 'demo' + i, altText: '', error: null, ...s, ...extra })
   db = {
     settings: structuredClone(DEFAULT_SETTINGS),
     connection: { username: 'alkhatautopolishing', connectedAt: now, refreshedAt: now },
     gemini: true,
-    library: [{ id: 'p1', imageKey: 'demo2', uploadedAt: now, usedBy: 'demo2' }, { id: 'p2', imageKey: 'lib2', uploadedAt: now, usedBy: null }],
-    posts: [
-      mk(SAMPLES[2], 0, { status: 'approved', approvedAt: now, imageKey: 'demo2' }),
-      mk(SAMPLES[0], 1, { status: 'draft' }),
-      mk(SAMPLES[1], 2, { status: 'draft', imageKey: 'demo1' }),
-      mk({ ...SAMPLES[0], caption: SAMPLES[0].caption.split('\n\n')[0] + '\n\n(An earlier post.)' }, 3, { status: 'published', slot: new Date(Date.now() - 3 * 864e5).toISOString(), publishedAt: new Date(Date.now() - 3 * 864e5).toISOString(), imageKey: 'demo3', permalink: 'https://www.instagram.com/alkhatautopolishing/' }),
-    ],
-    upcoming: slots,
+    library: [{ id: 'p1', imageKey: 'framed1', uploadedAt: now, usedBy: 'demo0' }],
+    posts: SAMPLES.map((s, i) => ({ id: 'demo' + i, status: 'draft', slot: slots[i], createdAt: now, updatedAt: now, mediaType: 'image', imageSource: 'photo', framed: true, altText: '', error: null, ...s })),
     status: { lastRun: now, errors: [] },
   }
+  refresh()
 }
 
-const HUES = { demo0: 30, demo1: 0, demo2: 30, demo3: 210, lib2: 140 }
+function refresh() {
+  const all = nextSlots(db.settings.slots, db.settings.timezone, Date.now(), 12)
+  db.upcoming = all.slice(0, db.settings.ahead)
+  db.times = all.map((slot) => {
+    const p = db.posts.find((x) => x.slot === slot && ['draft', 'approved'].includes(x.status))
+    return { slot, holder: p ? (p.imageSource === 'own' ? 'own' : p.status) : null }
+  })
+  db.starter = { total: STARTER.length, loaded: db.posts.filter((p) => p.starterId).length }
+}
+
+// Like loadStarter in netlify/functions/api.mjs: Christmas on the last time before Christmas, the rest in order.
+function loadStarter() {
+  const zone = db.settings.timezone
+  const day = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
+  const times = nextSlots(db.settings.slots, zone, Date.now(), 20)
+  const plan = new Map()
+  const xmas = STARTER.find((s) => s.latest)
+  const xmasTime = times.filter((t) => day(t) <= xmas.latest).pop()
+  if (xmasTime) plan.set(xmas.id, xmasTime)
+  const rest = times.filter((t) => t !== xmasTime)
+  STARTER.filter((s) => !s.latest).forEach((s, i) => plan.set(s.id, rest[i]))
+  db.posts = db.posts.filter((p) => ![...plan.values()].includes(p.slot))
+  STARTER.forEach((s) => {
+    if (!plan.has(s.id)) return
+    db.posts.push({ id: s.id, starterId: s.id, status: 'draft', slot: plan.get(s.id), createdAt: new Date().toISOString(), imageSource: 'own', ...s, coverPath: s.coverPath || s.mediaPath })
+  })
+}
 
 async function demoApiFn(path, { method = 'GET', body } = {}) {
   if (!db) seed()
   if (path === '/api/login' || path === '/api/logout') return { ok: true }
   if (method === 'POST') {
     const post = db.posts.find((p) => p.id === body.id)
-    const edit = () => { if (body.caption !== undefined) post.caption = body.caption; if (body.hashtags !== undefined) post.hashtags = String(body.hashtags).split(/\s+/).filter(Boolean) }
+    const edit = () => { if (body.caption) post.caption = body.caption; if (body.hashtags !== undefined) post.hashtags = String(body.hashtags).split(/\s+/).filter(Boolean) }
     if (body.action === 'approve') { edit(); post.status = 'approved' }
     if (body.action === 'save') edit()
     if (body.action === 'unapprove') post.status = 'draft'
@@ -108,10 +96,20 @@ async function demoApiFn(path, { method = 'GET', body } = {}) {
     if (body.action === 'save-settings') db.settings = body.settings
     if (body.action === 'disconnect') db.connection = null
     if (body.action === 'connect') db.connection = { username: 'alkhatautopolishing', connectedAt: new Date().toISOString() }
-    if (body.action === 'upload-photo') { const k = 'up' + Date.now(); HUES[k] = 280; db.library.unshift({ id: k, imageKey: k, uploadedAt: new Date().toISOString(), usedBy: null }) }
+    if (body.action === 'upload-photo') { const k = 'up' + Date.now(); DEMO_IMAGES[k] = 'data:image/jpeg;base64,' + body.data; db.library.unshift({ id: k, imageKey: k, uploadedAt: new Date().toISOString(), usedBy: null }) }
     if (body.action === 'delete-photo') db.library = db.library.filter((p) => p.id !== body.id)
+    if (body.action === 'load-starter') loadStarter()
+    if (body.action === 'add-post') {
+      const k = 'own' + Date.now()
+      DEMO_IMAGES[k] = 'data:image/jpeg;base64,' + body.picture
+      const slot = body.slot || db.times.find((t) => t.holder !== 'own' && t.holder !== 'approved')?.slot
+      db.posts = db.posts.filter((p) => !(p.slot === slot && p.status === 'draft' && p.imageSource !== 'own'))
+      db.posts.push({ id: k, status: 'draft', slot, createdAt: new Date().toISOString(), mediaType: body.mediaType, imageSource: 'own', imageKey: k, theme: body.mediaType === 'video' ? 'Your Reel' : 'Your post', caption: body.caption || '(In the real app the bot writes a caption here.)', hashtags: String(body.hashtags || '').split(/\s+/).filter(Boolean) })
+    }
+    db.posts.sort((a, b) => (a.slot || '').localeCompare(b.slot || ''))
   }
+  refresh()
   return structuredClone(db)
 }
 
-export const demoApi = Object.assign(demoApiFn, { imageUrl: (key) => picture(key, HUES[key] ?? 200) })
+export const demoApi = Object.assign(demoApiFn, { imageUrl: (key) => DEMO_IMAGES[key] || '' })

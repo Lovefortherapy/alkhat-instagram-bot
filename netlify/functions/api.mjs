@@ -8,15 +8,20 @@
 //     make-drafts      run the worker now (fills free posting times)
 //     upload-photo { data }  a JPEG (base64), already resized by the page
 //     delete-photo { id }
+//     video-start { size, type }  → { key, partBytes }; then PUT /api/upload/<key>/<n> (netlify/functions/upload.mjs)
+//     add-post { mediaType, picture, videoKey, caption, hashtags, slot }  one of the shop's own posts: a finished
+//                      picture, or a Reel (videoKey) with a frame of it as `picture`. Without a caption, the bot writes one.
+//     load-starter     the shop's planned posts (netlify/lib/starter.mjs) as drafts
 import { fail, json, readJson, sameOrigin } from '../lib/common.mjs'
 import { signedIn } from '../lib/auth.mjs'
 import { geminiConfigured } from '../lib/writer.mjs'
 import { connect, disconnect, getConnection } from '../lib/instagram.mjs'
 import {
-  allPosts, cleanHashtags, cleanSettings, firstFreeSlot, getPost, getSettings, images, isJpeg, libraryPhotos,
-  saveImage, savePost, saveSettings, social, startWorker,
+  allPosts, cleanHashtags, cleanSettings, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos,
+  MAX_VIDEO_BYTES, newImageKey, newPost, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
 } from '../lib/store.mjs'
 import { nextSlots } from '../lib/time.mjs'
+import { STARTER } from '../lib/starter.mjs'
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 const MAX_LIBRARY = 200
@@ -32,6 +37,12 @@ async function state() {
     posts: posts.filter((p) => p.status !== 'skipped'),
     library,
     upcoming: nextSlots(settings.slots, settings.timezone, Date.now(), settings.ahead),
+    // Posting times for "Add your own post": the next 12, with what holds each now.
+    times: nextSlots(settings.slots, settings.timezone, Date.now(), 12).map((slot) => {
+      const holder = posts.find((p) => holdsSlot(p) && p.slot === slot)
+      return { slot, holder: holder ? (holder.imageSource === 'own' ? 'own' : holder.status) : null }
+    }),
+    starter: { total: STARTER.length, loaded: STARTER.filter((s) => posts.some((p) => p.starterId === s.id)).length },
     status: status || null,
   }
 }
@@ -41,24 +52,14 @@ const editable = (post) => post && ['draft', 'approved', 'failed'].includes(post
 function applyEdits(post, body) {
   if (typeof body.caption === 'string') {
     const caption = body.caption.trim().slice(0, 2000)
-    if (!caption) return 'The caption cannot be empty.'
-    post.caption = caption
+    if (caption) {
+      post.caption = caption
+      post.needsCaption = false
+    } else if (!post.needsCaption) return 'The caption cannot be empty.'
   }
   if (body.hashtags !== undefined) post.hashtags = cleanHashtags(body.hashtags)
   if ((post.caption + '\n\n' + post.hashtags.join(' ')).length > 2200) return 'Instagram allows 2,200 characters (caption and hashtags together).'
   return null
-}
-
-async function freePhoto(post) {
-  if (!post.photoId) return
-  const photo = await social().get(`library/${post.photoId}`, { type: 'json' })
-  if (photo?.usedBy === post.id) await social().setJSON(`library/${photo.id}`, { ...photo, usedBy: null })
-}
-
-async function removePost(post) {
-  await social().delete(`posts/${post.id}`)
-  if (post.imageSource === 'ai' && post.imageKey) await images().delete(post.imageKey)
-  await freePhoto(post)
 }
 
 export default async (req) => {
@@ -108,12 +109,16 @@ export default async (req) => {
       }
       const error = applyEdits(post, body)
       if (error) return fail(400, error)
+      if ((body.action === 'approve' || body.action === 'post-now') && post.needsCaption) return fail(400, 'The bot is still writing the caption. Write one yourself, or wait a minute and reload.')
       if (body.action === 'approve') {
         post.status = 'approved'
         post.approvedAt = new Date().toISOString()
         post.error = null
         // Approved after its time had passed (or a failed post approved again): next free time.
         if (!post.slot || Date.parse(post.slot) <= Date.now()) post.slot = firstFreeSlot(settings, (await allPosts()).filter((p) => p.id !== post.id))
+        if (post.latestDay && post.slot && new Intl.DateTimeFormat('en-CA', { timeZone: settings.timezone }).format(new Date(post.slot)) > post.latestDay) {
+          return fail(400, 'The next posting time is too late for this seasonal post. Use Post now, or delete it.')
+        }
       }
       if (body.action === 'unapprove') post.status = 'draft'
       if (body.action === 'post-now') {
@@ -147,10 +152,90 @@ export default async (req) => {
       if (!usedBy) await images().delete(photo.imageKey)
       break
     }
+    case 'video-start': {
+      const size = Number(body.size)
+      if (!Number.isInteger(size) || size <= 0) return fail(400, 'Please choose a video.')
+      if (size > MAX_VIDEO_BYTES) return fail(400, 'Videos can be up to 300 MB.')
+      if (!['video/mp4', 'video/quicktime'].includes(body.type)) return fail(400, 'Please upload an MP4 or MOV video.')
+      const key = newImageKey()
+      await videos().setJSON(`meta/${key}`, { size, parts: Math.ceil(size / VIDEO_PART_BYTES), type: 'video/mp4', complete: false, createdAt: new Date().toISOString() })
+      return json({ key, partBytes: VIDEO_PART_BYTES })
+    }
+    case 'add-post': {
+      const picture = typeof body.picture === 'string' && body.picture.length < MAX_PHOTO_BYTES * 1.4 ? Buffer.from(body.picture, 'base64') : null
+      if (!picture || !isJpeg(picture)) return fail(400, 'Please choose a picture or video.')
+      const video = body.mediaType === 'video'
+      let videoKey = null
+      if (video) {
+        videoKey = typeof body.videoKey === 'string' && /^[0-9a-f]{32}$/.test(body.videoKey) ? body.videoKey : ''
+        const meta = videoKey ? await videos().get(`meta/${videoKey}`, { type: 'json' }) : null
+        if (!meta) return fail(400, 'The video upload was not found. Please try again.')
+        const { blobs } = await videos().list({ prefix: `${videoKey}/` })
+        if (blobs.length !== meta.parts) return fail(400, 'The video did not finish uploading. Please try again.')
+        await videos().setJSON(`meta/${videoKey}`, { ...meta, complete: true })
+      }
+      const posts = await allPosts()
+      const slot = await claimSlot(settings, posts, typeof body.slot === 'string' ? body.slot : '')
+      if (!slot) return fail(400, 'That posting time is taken by an approved post. Choose another.')
+      const caption = typeof body.caption === 'string' ? body.caption.trim().slice(0, 2000) : ''
+      const post = newPost({
+        slot, mediaType: video ? 'video' : 'image', imageKey: await saveImage(picture), videoKey, ownsImage: true, imageSource: 'own',
+        theme: video ? 'Your Reel' : 'Your post', caption, hashtags: cleanHashtags(body.hashtags), needsCaption: !caption,
+      })
+      await savePost(post)
+      if (!caption) await startWorker('caption')
+      break
+    }
+    case 'load-starter':
+      await loadStarter(settings)
+      break
     default:
       return fail(400, 'Unknown action')
   }
   return json(await state())
+}
+
+// Frees a posting time for one of the shop's own posts: a draft the bot wrote gives way (it is
+// deleted); a time held by an approved post or another own post is not used. With no time asked
+// for, the first time not held by an approved or own post. Returns the time, or null.
+async function claimSlot(settings, posts, wanted) {
+  const times = nextSlots(settings.slots, settings.timezone, Date.now(), 60)
+  const blocked = (slot) => posts.some((p) => holdsSlot(p) && p.slot === slot && (p.status === 'approved' || p.imageSource === 'own'))
+  const slot = wanted ? (times.includes(wanted) && !blocked(wanted) ? wanted : null) : times.find((t) => !blocked(t))
+  if (!slot) return null
+  for (const p of posts.filter((p) => holdsSlot(p) && p.slot === slot && p.status === 'draft' && p.imageSource !== 'own')) await removePost(p)
+  return slot
+}
+
+// Adds the shop's planned posts as drafts for the next posting times (each only once).
+async function loadStarter(settings) {
+  const zone = settings.timezone
+  const localDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
+  const loaded = new Set((await allPosts()).map((p) => p.starterId).filter(Boolean))
+  const todo = STARTER.filter((s) => !loaded.has(s.id))
+  // Posts with a last day (Christmas) first, at the last free time on or before that day.
+  const ordered = [...todo.filter((s) => s.latest), ...todo.filter((s) => !s.latest)]
+  const plan = new Map()
+  for (const item of ordered) {
+    const posts = await allPosts()
+    const taken = new Set([...plan.values()])
+    const times = nextSlots(settings.slots, zone, Date.now(), 60).filter((t) => !taken.has(t) && !posts.some((p) => holdsSlot(p) && p.slot === t && (p.status === 'approved' || p.imageSource === 'own')))
+    const slot = item.latest ? times.filter((t) => localDay(t) <= item.latest).pop() : times[0]
+    if (slot) plan.set(item.id, slot)
+  }
+  // Keep the planned order for the rest: earliest times to the first items.
+  const rest = ordered.filter((s) => !s.latest && plan.has(s.id))
+  const restTimes = rest.map((s) => plan.get(s.id)).sort()
+  rest.forEach((s, i) => plan.set(s.id, restTimes[i]))
+  for (const item of STARTER) {
+    const slot = plan.get(item.id)
+    if (!slot) continue
+    await claimSlot(settings, await allPosts(), slot)
+    await savePost(newPost({
+      slot, starterId: item.id, latestDay: item.latest || null, mediaType: item.mediaType, mediaPath: item.mediaPath, coverPath: item.coverPath || item.mediaPath,
+      imageSource: 'own', ownsImage: false, theme: item.theme, caption: item.caption, hashtags: cleanHashtags(item.hashtags), altText: item.altText,
+    }))
+  }
 }
 
 export const config = { path: '/api/bot' }

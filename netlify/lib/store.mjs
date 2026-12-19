@@ -20,6 +20,11 @@ export { DEFAULT_SETTINGS }
 
 export const social = () => store('bot')
 export const images = () => store('images')
+// Store "videos": an uploaded video in parts: "meta/<key>" { size, parts, type, complete }, "<key>/<n>" the bytes.
+// Served (with byte ranges) by netlify/edge-functions/video.js at /api/video/<key>.
+export const videos = () => store('videos')
+export const VIDEO_PART_BYTES = 4 * 1024 * 1024
+export const MAX_VIDEO_BYTES = 300 * 1024 * 1024
 
 export const STATUSES = ['draft', 'approved', 'publishing', 'published', 'failed', 'skipped']
 // Posts that hold a posting time.
@@ -36,7 +41,7 @@ export async function getSettings() {
 export function cleanSettings(input) {
   const b = input?.business || {}
   const business = {}
-  for (const [key, max] of Object.entries({ name: 80, instagram: 40, city: 80, phone: 40, website: 200, services: 1500, offer: 500, about: 1500, tone: 300, languages: 80 })) {
+  for (const [key, max] of Object.entries({ name: 80, nameAr: 80, instagram: 40, city: 80, phone: 40, website: 200, services: 1500, offer: 500, about: 1500, tone: 300, languages: 80, posterTitle: 30, posterSubtitle: 40, posterCall: 60, posterCallAr: 60 })) {
     business[key] = text(b[key], max)
   }
   business.instagram = business.instagram.replace(/^@/, '')
@@ -52,7 +57,8 @@ export function cleanSettings(input) {
   const ahead = Math.min(8, Math.max(1, Math.round(Number(input?.ahead) || DEFAULT_SETTINGS.ahead)))
   const notifyEmail = text(input?.notifyEmail, 200)
   if (notifyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail)) return { error: 'That email address does not look right.' }
-  return { settings: { business, slots, timezone, ahead, notifyEmail } }
+  const posterFrame = input?.posterFrame !== false
+  return { settings: { business, slots, timezone, ahead, posterFrame, notifyEmail } }
 }
 
 export const saveSettings = (settings) => social().setJSON('settings', settings)
@@ -73,7 +79,9 @@ export function newPost(fields) {
     hashtags: [],
     altText: '',
     imageKey: '',
-    imageSource: 'ai', // 'ai' (made by Gemini) or 'photo' (uploaded on the page)
+    mediaType: 'image', // 'image', or 'video' for a Reel
+    imageSource: 'ai', // 'ai' (made by Gemini), 'photo' (from the photo library) or 'own' (a finished post the shop added)
+    // mediaPath: a file in public/ (the shop's planned posts); videoKey: an uploaded video (store "videos")
     createdAt: new Date().toISOString(),
     approvedAt: null,
     publishedAt: null,
@@ -119,6 +127,24 @@ export async function saveImage(bytes) {
 
 export const isJpeg = (bytes) => bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
+export async function deleteVideo(key) {
+  const meta = await videos().get(`meta/${key}`, { type: 'json' })
+  for (let i = 0; i < (meta?.parts || 0); i++) await videos().delete(`${key}/${i}`)
+  await videos().delete(`meta/${key}`)
+}
+
+// Deletes a post with the picture or video made for it, and frees its library photo.
+export async function removePost(post) {
+  await social().delete(`posts/${post.id}`)
+  const ownsImage = post.ownsImage ?? post.imageSource === 'ai'
+  if (ownsImage && post.imageKey) await images().delete(post.imageKey)
+  if (post.videoKey) await deleteVideo(post.videoKey)
+  if (post.photoId) {
+    const photo = await social().get(`library/${post.photoId}`, { type: 'json' })
+    if (photo?.usedBy === post.id) await social().setJSON(`library/${photo.id}`, { ...photo, usedBy: null })
+  }
+}
+
 export const libraryPhotos = async () => (await listJSON(social(), 'library/')).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
 
 /* ---------- the background worker ---------- */
@@ -129,6 +155,12 @@ export async function internalSecret() {
   if (existing) return existing
   await s.set('internal-secret', randomBytes(24).toString('hex'), { onlyIfNew: true })
   return s.get('internal-secret')
+}
+
+// The public address of a post's picture or video, for Instagram to download.
+export function mediaUrl(post) {
+  if (post.mediaPath) return siteUrl() + post.mediaPath
+  return post.mediaType === 'video' ? `${siteUrl()}/api/video/${post.videoKey}` : `${siteUrl()}/api/image/${post.imageKey}`
 }
 
 export const siteUrl = () => (process.env.SITE_URL || process.env.URL || '').replace(/\/+$/, '')

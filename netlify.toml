@@ -5,6 +5,9 @@
 
 [functions]
   node_bundler = "esbuild"
+  # resvg (poster frame) is a native module; the fonts are read from disk.
+  external_node_modules = ["@resvg/resvg-js"]
+  included_files = ["netlify/fonts/**"]
 
 [[headers]]
   for = "/*"
@@ -15,4 +18,4 @@
     X-Robots-Tag = "noindex"
     Referrer-Policy = "same-origin"
     Strict-Transport-Security = "max-age=63072000; includeSubDomains"
-    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"

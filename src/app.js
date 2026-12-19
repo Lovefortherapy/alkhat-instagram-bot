@@ -113,7 +113,8 @@ function postCard(post) {
   const isDraft = post.status === 'draft'
   const isApproved = post.status === 'approved' || post.status === 'publishing'
   const isFailed = post.status === 'failed'
-  const caption = el('textarea', { className: 'field caption', value: post.caption, ariaLabel: 'Caption', rows: 9 })
+  const own = post.imageSource === 'own'
+  const caption = el('textarea', { className: 'field caption', dir: 'auto', value: post.caption, ariaLabel: 'Caption', rows: 9 })
   const tags = el('textarea', { className: 'field tags', value: post.hashtags.join(' '), ariaLabel: 'Hashtags', rows: 2 })
   const count = el('span', { className: 'meta' })
   const countUp = () => {
@@ -130,10 +131,12 @@ function postCard(post) {
   if (isDraft || isFailed) {
     buttons.push(button(isFailed ? '✓ Approve again' : '✓ Approve', '', (b) => act(b, { action: 'approve', ...edits() }, { status: 'Approved. It will be posted at its time.' })))
     buttons.push(button('Save changes', 'secondary', (b) => act(b, { action: 'save', ...edits() }, { status: 'Saved.' })))
-    buttons.push(button('↻ Write a different one', 'secondary', (b) => {
-      if (!confirmInline(b, 'Sure? This draft is deleted and a new one is written.')) return
-      act(b, { action: 'redo', id: post.id }, { status: 'Writing a different post for this time…', after: () => watch((d) => d.posts.some((p) => p.slot === post.slot && p.id !== post.id)) })
-    }))
+    if (!own) {
+      buttons.push(button('↻ Write a different one', 'secondary', (b) => {
+        if (!confirmInline(b, 'Sure? This draft is deleted and a new one is written.')) return
+        act(b, { action: 'redo', id: post.id }, { status: 'Writing a different post for this time…', after: () => watch((d) => d.posts.some((p) => p.slot === post.slot && p.id !== post.id)) })
+      }))
+    }
   }
   if (isApproved && post.status !== 'publishing') {
     buttons.push(button('Undo approval', 'secondary', (b) => act(b, { action: 'unapprove', id: post.id }, { status: 'Back to drafts. It will not be posted.' })))
@@ -147,7 +150,7 @@ function postCard(post) {
       }))
     }
   }
-  if (isFailed) buttons.push(button('Delete', 'secondary', (b) => { if (confirmInline(b, 'Delete this post?')) act(b, { action: 'delete', id: post.id }) }))
+  if (isFailed || (own && isDraft)) buttons.push(button('Delete', 'secondary', (b) => { if (confirmInline(b, 'Delete this post?')) act(b, { action: 'delete', id: post.id }) }))
 
   const badge = {
     draft: ['Waiting for your OK', 'b-draft'], approved: ['Approved', 'b-ok'], publishing: ['Posting…', 'b-ok'],
@@ -156,18 +159,37 @@ function postCard(post) {
   const head = el('div', { className: 'post-head' },
     el('span', { className: 'badge ' + badge[1], textContent: badge[0] }),
     el('b', { textContent: post.status === 'published' ? 'Posted ' + when(post.publishedAt) : when(post.slot) }),
-    el('span', { className: 'meta', textContent: post.imageSource === 'photo' ? '📷 Your photo' : '✨ AI picture' }))
+    el('span', { className: 'meta', textContent: sourceLabel(post) }))
   const body = post.status === 'published'
     ? el('div', {}, el('p', { className: 'caption-read', textContent: post.caption }), el('p', { className: 'meta', textContent: post.hashtags.join(' ') }),
       post.permalink ? el('a', { href: post.permalink, target: '_blank', rel: 'noopener', textContent: 'Open on Instagram →' }) : null)
     : el('div', {},
-      el('label', { className: 'lbl', textContent: 'Caption' }), caption,
+      el('label', { className: 'lbl', textContent: 'Caption' }),
+      post.needsCaption ? el('p', { className: 'meta', textContent: '✍️ The bot is writing a caption for this. Reload in a minute, or write your own.' }) : null, caption,
       el('label', { className: 'lbl', textContent: 'Hashtags' }), tags, count,
       post.error ? el('p', { className: 'warn', textContent: post.error }) : null,
       el('div', { className: 'row-left' }, buttons))
   return el('article', { className: 'post' },
-    el('img', { className: 'post-img', src: imageUrl(post.imageKey), alt: post.altText || 'Post picture', loading: 'lazy' }),
+    media(post),
     el('div', { className: 'post-main' }, head, el('p', { className: 'meta theme', textContent: post.theme }), body))
+}
+
+const sourceLabel = (post) => ({
+  own: post.mediaType === 'video' ? '🎬 Your Reel' : '🖼️ Your post',
+  photo: post.framed ? '📷 Your photo, in the poster frame' : '📷 Your photo',
+  ai: post.framed ? '✨ AI picture, in the poster frame' : '✨ AI picture',
+})[post.imageSource] || ''
+
+const coverUrl = (post) => (post.coverPath ? asset(post.coverPath) : imageUrl(post.imageKey))
+const videoUrl = (post) => (post.mediaPath ? asset(post.mediaPath) : DEMO ? '' : `/api/video/${post.videoKey}`)
+// Files in public/ (the shop's planned posts): relative, so the preview also works from a local file.
+const asset = (path) => path.replace(/^\//, '')
+
+function media(post) {
+  if (post.mediaType === 'video') {
+    return el('video', { className: 'post-img', src: videoUrl(post), poster: coverUrl(post), controls: true, preload: 'none', playsInline: true, ariaLabel: post.altText || 'Reel' })
+  }
+  return el('img', { className: 'post-img', src: post.mediaPath ? asset(post.mediaPath) : imageUrl(post.imageKey), alt: post.altText || 'Post picture', loading: 'lazy' })
 }
 
 // First click asks; a second click within 5 seconds does it.
@@ -245,10 +267,12 @@ $('photoInput').onchange = async (e) => {
 /* ---------- settings ---------- */
 
 const FIELDS = [
-  ['name', 'Business name'], ['instagram', 'Instagram username'], ['city', 'City or area'], ['phone', 'Phone / WhatsApp (shown in posts)'],
+  ['name', 'Business name'], ['nameAr', 'Business name in Arabic'], ['instagram', 'Instagram username'], ['city', 'Location (shown on posters)'], ['phone', 'Phone / WhatsApp (shown in posts and posters)'],
   ['website', 'Website (optional)'], ['languages', 'Caption languages'], ['services', 'Services (one per line)', true],
   ['offer', 'Current offer or prices (leave empty and the bot never mentions prices or discounts)', true],
   ['about', 'About the business (anything true the bot may mention)', true], ['tone', 'Style of writing', true],
+  ['posterTitle', 'Poster: big name at the top'], ['posterSubtitle', 'Poster: line under the name'],
+  ['posterCall', 'Poster: call to action (English)'], ['posterCallAr', 'Poster: call to action (Arabic)'],
 ]
 
 function renderSettings() {
@@ -274,19 +298,21 @@ function renderSettings() {
   add.onclick = () => addSlot({ day: 2, time: '18:00' })
   const tz = el('input', { className: 'field', value: s.timezone })
   const ahead = el('input', { className: 'field', type: 'number', min: 1, max: 8, value: s.ahead })
+  const frame = el('input', { type: 'checkbox', checked: s.posterFrame !== false })
   const email = el('input', { className: 'field', type: 'email', value: s.notifyEmail, placeholder: 'you@example.com' })
   const save = el('button', { className: 'btn', type: 'submit', textContent: 'Save settings' })
   form.append(
     el('label', { className: 'lbl', textContent: 'Posting times' }), slotBox, add,
     el('label', { className: 'lbl', textContent: 'Time zone' }), tz,
     el('label', { className: 'lbl', textContent: 'How many upcoming posts to keep ready' }), ahead,
+    el('label', { className: 'check' }, frame, ' Put the bot\'s pictures and my photos in the Al Khat poster frame'),
     el('label', { className: 'lbl', textContent: 'Email me when new drafts are ready (optional)' }), email,
     el('div', { className: 'row-left' }, save))
   form.onsubmit = (e) => {
     e.preventDefault()
     const business = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]))
     const slots = [...slotBox.querySelectorAll('.slot-row')].map((r) => ({ day: Number(r.children[0].value), time: r.children[1].value }))
-    act(save, { action: 'save-settings', settings: { business, slots, timezone: tz.value, ahead: Number(ahead.value), notifyEmail: email.value } }, { status: 'Settings saved.' })
+    act(save, { action: 'save-settings', settings: { business, slots, timezone: tz.value, ahead: Number(ahead.value), posterFrame: frame.checked, notifyEmail: email.value } }, { status: 'Settings saved.' })
   }
 
   const conn = $('connectBody')
@@ -305,8 +331,100 @@ function renderSettings() {
   }
 }
 
+/* ---------- the shop's own posts ---------- */
+
+function renderStarter() {
+  const box = $('starterCard')
+  const { total, loaded } = data.starter
+  box.classList.toggle('hidden', loaded >= total)
+  if (loaded >= total) return
+  const body = $('starterBody')
+  body.innerHTML = ''
+  const go = el('button', { className: 'btn', type: 'button', textContent: `Load your ${total - loaded} planned posts` })
+  go.onclick = () => act(go, { action: 'load-starter' }, { status: 'Your planned posts are in the queue as drafts. Check them and press Approve.' })
+  body.append(go)
+}
+
+function renderOwnForm() {
+  const select = $('ownTime')
+  const keep = select.value
+  select.innerHTML = ''
+  select.append(el('option', { value: '', textContent: 'The next free posting time' }))
+  data.times.forEach((t) => {
+    const note = { own: ' (has one of your posts)', approved: ' (has an approved post)', draft: ' (replaces the bot\'s draft)' }[t.holder] || ''
+    select.append(el('option', { value: t.slot, textContent: when(t.slot) + note, disabled: t.holder === 'own' || t.holder === 'approved' }))
+  })
+  select.value = keep
+}
+
+// A frame of the video (about 1 second in), as a JPEG, for the page and for the bot's caption.
+function videoFrame(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const v = el('video', { muted: true, preload: 'auto', playsInline: true, src: url })
+    v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2) }
+    v.onseeked = () => {
+      const scale = Math.min(1, 1080 / v.videoWidth)
+      const c = el('canvas', { width: Math.round(v.videoWidth * scale), height: Math.round(v.videoHeight * scale) })
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url)
+      c.toBlob(async (blob) => resolve(base64(new Uint8Array(await blob.arrayBuffer()))), 'image/jpeg', 0.85)
+    }
+    v.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This video cannot be read. Please use an MP4 or MOV file.')) }
+  })
+}
+
+function base64(bytes) {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+$('ownForm').onsubmit = async (e) => {
+  e.preventDefault()
+  const file = $('ownFile').files[0]
+  const status = $('ownStatus')
+  if (!file) return (status.textContent = 'Choose a picture or a video first.')
+  const button = $('ownForm').querySelector('button[type=submit]')
+  button.disabled = true
+  try {
+    const video = file.type.startsWith('video/')
+    const body = { action: 'add-post', mediaType: video ? 'video' : 'image', caption: $('ownCaption').value, hashtags: $('ownTags').value, slot: $('ownTime').value }
+    if (video) {
+      status.textContent = 'Reading the video…'
+      body.picture = await videoFrame(file)
+      if (!DEMO) {
+        const { key, partBytes } = await request({ action: 'video-start', size: file.size, type: file.type || 'video/mp4' })
+        const parts = Math.ceil(file.size / partBytes)
+        for (let i = 0; i < parts; i++) {
+          status.textContent = `Uploading the video… ${Math.round((i / parts) * 100)}%`
+          const res = await fetch(`/api/upload/${key}/${i}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(i * partBytes, (i + 1) * partBytes) })
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The upload stopped. Please try again.')
+        }
+        body.videoKey = key
+      }
+    } else {
+      status.textContent = 'Preparing the picture…'
+      body.picture = await toInstagramJpeg(file)
+    }
+    status.textContent = 'Adding it to the queue…'
+    data = await request(body)
+    render()
+    $('ownForm').reset()
+    status.textContent = body.caption.trim() ? 'Added as a draft. Approve it when you are happy.' : 'Added as a draft. The bot is writing a caption for it; reload in a minute.'
+    if (!body.caption.trim()) watch((d) => !d.posts.some((p) => p.needsCaption))
+  } catch (err) {
+    if (err?.status === 401) return showLogin('Please sign in again.')
+    status.textContent = err.message || 'Something went wrong.'
+  } finally {
+    button.disabled = false
+  }
+}
+
 function render() {
   renderTop()
+  renderStarter()
+  renderOwnForm()
   renderPosts()
   renderLibrary()
   renderSettings()
