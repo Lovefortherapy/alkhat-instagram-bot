@@ -47,4 +47,4 @@ export default async (req) => {
   return new Response(body, { status: range ? 206 : 200, headers })
 }
 
-export const config = { path: '/api/video/*', method: ['GET', 'HEAD'] }
+export const config = { path: '/api/video/*', method: 'GET' }
