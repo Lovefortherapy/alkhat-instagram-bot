@@ -1,0 +1,152 @@
+// Instagram marketing bot: drafts Instagram posts for a business with Gemini, waits for a person
+// to approve each one on the page, then publishes it at the next posting time through the
+// official Instagram API (Instagram Login). No Instagram password is ever asked for or stored.
+//
+// Store "bot":
+//   settings            business details, posting times, time zone, notification email (see DEFAULT_SETTINGS)
+//   connection          { token, userId, username, connectedAt, refreshedAt, expiresAt }  (the Instagram access token)
+//   internal-secret     random value the scheduled function shows the background worker
+//   worker-lock         { at } while the worker runs
+//   posts/<id>          one post (see newPost)
+//   library/<id>        { id, imageKey, uploadedAt, usedBy }  a photo uploaded on the page
+// Store "images": JPEG bytes by imageKey (a random 32-character key). They are served to
+// anyone with the key at /api/image/<key>, because Instagram downloads the picture from there.
+import { randomBytes } from 'node:crypto'
+import { listJSON, newId, store } from './common.mjs'
+import { isTime, nextSlots, validZone } from './time.mjs'
+import { DEFAULT_SETTINGS } from './defaults.mjs'
+
+export { DEFAULT_SETTINGS }
+
+export const social = () => store('bot')
+export const images = () => store('images')
+
+export const STATUSES = ['draft', 'approved', 'publishing', 'published', 'failed', 'skipped']
+// Posts that hold a posting time.
+export const holdsSlot = (p) => p.status === 'draft' || p.status === 'approved'
+
+const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+export async function getSettings() {
+  const saved = (await social().get('settings', { type: 'json' })) || {}
+  return { ...DEFAULT_SETTINGS, ...saved, business: { ...DEFAULT_SETTINGS.business, ...(saved.business || {}) } }
+}
+
+// Checks settings sent from the page. Returns { settings } or { error }.
+export function cleanSettings(input) {
+  const b = input?.business || {}
+  const business = {}
+  for (const [key, max] of Object.entries({ name: 80, instagram: 40, city: 80, phone: 40, website: 200, services: 1500, offer: 500, about: 1500, tone: 300, languages: 80 })) {
+    business[key] = text(b[key], max)
+  }
+  business.instagram = business.instagram.replace(/^@/, '')
+  if (!business.name) return { error: 'Please enter the business name.' }
+  if (business.website && !/^https?:\/\/[^\s]+$/i.test(business.website)) return { error: 'The website should start with https://' }
+  const slots = (Array.isArray(input?.slots) ? input.slots : [])
+    .map((s) => ({ day: Number(s?.day), time: text(s?.time, 5) }))
+    .filter((s) => Number.isInteger(s.day) && s.day >= 0 && s.day <= 6 && isTime(s.time))
+    .slice(0, 14)
+  if (!slots.length) return { error: 'Please keep at least one posting time.' }
+  const timezone = text(input?.timezone, 60) || DEFAULT_SETTINGS.timezone
+  if (!validZone(timezone)) return { error: 'That time zone is not known. Example: Asia/Dubai' }
+  const ahead = Math.min(8, Math.max(1, Math.round(Number(input?.ahead) || DEFAULT_SETTINGS.ahead)))
+  const notifyEmail = text(input?.notifyEmail, 200)
+  if (notifyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail)) return { error: 'That email address does not look right.' }
+  return { settings: { business, slots, timezone, ahead, notifyEmail } }
+}
+
+export const saveSettings = (settings) => social().setJSON('settings', settings)
+
+/* ---------- posts ---------- */
+
+export const getPost = (id) => social().get(`posts/${id}`, { type: 'json' })
+export const savePost = (post) => social().setJSON(`posts/${post.id}`, { ...post, updatedAt: new Date().toISOString() })
+export const allPosts = async () => (await listJSON(social(), 'posts/')).sort((a, b) => (a.slot || '').localeCompare(b.slot || ''))
+
+export function newPost(fields) {
+  return {
+    id: newId(),
+    status: 'draft',
+    slot: null,
+    theme: '',
+    caption: '',
+    hashtags: [],
+    altText: '',
+    imageKey: '',
+    imageSource: 'ai', // 'ai' (made by Gemini) or 'photo' (uploaded on the page)
+    createdAt: new Date().toISOString(),
+    approvedAt: null,
+    publishedAt: null,
+    igMediaId: null,
+    permalink: null,
+    error: null,
+    ...fields,
+  }
+}
+
+export const cleanHashtags = (value) => {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[\s,]+/)
+  return [...new Set(list.map((h) => String(h).replace(/\s+/g, '').replace(/^#+/, '')).filter((h) => /^[\p{L}\p{N}_]{1,60}$/u.test(h)))]
+    .slice(0, 30)
+    .map((h) => '#' + h)
+}
+
+// Instagram allows 2,200 characters and 30 hashtags.
+export const fullCaption = (post) => [post.caption.trim(), post.hashtags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2200)
+
+// The next `ahead` posting times that no draft or approved post holds yet.
+export function freeSlots(settings, posts, now = Date.now()) {
+  const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
+  return nextSlots(settings.slots, settings.timezone, now, settings.ahead).filter((s) => !taken.has(s))
+}
+
+// The first posting time after now that no other post holds (however far ahead).
+export function firstFreeSlot(settings, posts, now = Date.now()) {
+  const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
+  return nextSlots(settings.slots, settings.timezone, now, taken.size + 1).find((s) => !taken.has(s)) || null
+}
+
+/* ---------- images ---------- */
+
+export const newImageKey = () => randomBytes(16).toString('hex')
+export const IMAGE_KEY_RE = /^[0-9a-f]{32}$/
+
+export async function saveImage(bytes) {
+  const key = newImageKey()
+  await images().set(key, bytes, { metadata: { type: 'image/jpeg', savedAt: new Date().toISOString() } })
+  return key
+}
+
+export const isJpeg = (bytes) => bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+
+export const libraryPhotos = async () => (await listJSON(social(), 'library/')).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+
+/* ---------- the background worker ---------- */
+
+export async function internalSecret() {
+  const s = social()
+  const existing = await s.get('internal-secret')
+  if (existing) return existing
+  await s.set('internal-secret', randomBytes(24).toString('hex'), { onlyIfNew: true })
+  return s.get('internal-secret')
+}
+
+export const siteUrl = () => (process.env.SITE_URL || process.env.URL || '').replace(/\/+$/, '')
+
+// Starts netlify/functions/worker-background.mjs (it runs up to 15 minutes; this returns at once).
+export async function startWorker(reason) {
+  const base = siteUrl()
+  if (!base) return false
+  try {
+    const res = await fetch(`${base}/.netlify/functions/worker-background`, {
+      method: 'POST',
+      headers: { 'x-social-secret': await internalSecret(), 'content-type': 'application/json' },
+      body: JSON.stringify({ reason }),
+      signal: AbortSignal.timeout(8000),
+    })
+    return res.status === 202 || res.ok
+  } catch (err) {
+    console.error('Could not start the Instagram worker', err)
+    return false
+  }
+}
