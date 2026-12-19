@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#121826">
+<title>Instagram bot | Alkhat Auto Polishing</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="demo-banner hidden" id="demoBanner">Sample preview. Nothing here is posted to Instagram.</div>
+<div class="topbar"><nav class="nav" aria-label="Instagram bot">
+  <a class="brand" href="/">📸 Instagram bot<em id="brandName">Alkhat Auto Polishing</em></a>
+  <button class="btn secondary small hidden" id="signOutBtn" type="button">Sign out</button>
+</nav></div>
+
+<main class="wrap">
+  <p class="empty" id="loading">Loading…</p>
+
+  <section class="card login hidden" id="login">
+    <h2>🔒 Sign in</h2>
+    <p class="sub">Enter the bot's password.</p>
+    <form id="loginForm">
+      <input class="field" id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <div class="status" id="loginStatus" role="status"></div>
+  </section>
+
+  <div id="page" class="hidden">
+  <section class="card">
+    <h2>Instagram bot</h2>
+    <p class="sub">The bot writes a post for each posting time. Nothing goes on Instagram until you approve it.</p>
+    <div id="topBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Waiting for your OK <span class="count" id="draftCount"></span></h2>
+    <p class="sub">Edit the caption or hashtags if you like, then press Approve. Not happy? Write a different one.</p>
+    <div id="draftsBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Approved</h2>
+    <p class="sub">These go on Instagram automatically at their time.</p>
+    <div id="approvedBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Photos of your work</h2>
+    <p class="sub">Real photos get more bookings than AI pictures. Upload before and after shots and the bot writes posts about them.</p>
+    <label class="btn small upload">＋ Upload photos<input id="photoInput" type="file" accept="image/*" multiple></label>
+    <span class="meta" id="uploadStatus" role="status"></span>
+    <div id="libraryBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Posted</h2>
+    <div id="postedBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <div class="grid-settings">
+      <form id="settingsForm"></form>
+      <div>
+        <h3>Instagram connection</h3>
+        <div id="connectBody"></div>
+      </div>
+    </div>
+  </section>
+  </div>
+</main>
+<div id="flash" class="flash hidden" role="status"></div>
+
+<script src="build/app.js" defer></script>
+</body>
+</html>

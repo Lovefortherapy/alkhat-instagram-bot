@@ -1,3 +1,59 @@
 # Alkhat Auto Polishing: Instagram bot
 
-Drafts Instagram posts for @alkhatautopolishing and publishes them after approval.
+A small web app that keeps the **@alkhatautopolishing** Instagram account posting. It drafts posts with Google Gemini, waits for a person to approve each one, and publishes approved posts at the best times through the official Instagram API. No Instagram password is used or stored.
+
+## How it works
+
+1. **It drafts.** For each of the next posting times (4 by default) the bot writes a caption in English and Arabic, 10 to 18 hashtags, alt text and a picture. Posts rotate between care tips, service spotlights, myths and facts, showcases and booking reminders, and avoid repeating recent captions. It only uses facts from the business details under **Settings**; with no offer filled in, it never mentions prices or discounts.
+2. **Pictures.** Unused photos under **Photos of your work** come first: each new post uses one and the caption is written about it. Only when none are left does the bot make an AI picture (4:5 portrait, no text, logos, number plates or faces), and then the caption never claims it shows a customer's car.
+3. **You approve.** Drafts wait under **Waiting for your OK**. Edit the caption or hashtags, then **Approve**, or **Write a different one**. Nothing is posted without approval. A draft not approved by its time moves to the next free posting time.
+4. **It posts.** Approved posts go out at their time. **Post now** publishes at once.
+
+Posting times default to **Tuesday 6:00 PM** and **Thursday 3:30 PM**, Dubai time (the account's best times: Tue 5 to 7 PM, Thu 3 to 4 PM). Change them under **Settings**.
+
+## Setting it up on Netlify (once)
+
+1. In Netlify: **Add new project → Import an existing project → GitHub →** this repository. The build settings come from `netlify.toml`.
+2. Under **Project configuration → Environment variables**, add:
+   - `APP_PASSWORD`: the password for the bot's page (pick a long one).
+   - `GEMINI_API_KEY`: a key from [Google AI Studio](https://aistudio.google.com/apikey), on a project with billing on.
+   - Optional, for "posts are waiting" emails: `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified in [Resend](https://resend.com)). Then fill in the email under Settings on the page.
+3. Deploy, open the site, sign in with `APP_PASSWORD`, and fill in the phone number, services and any current offer under **Settings**.
+4. Connect Instagram (below). The bot writes its first drafts within 15 minutes, or press **Write drafts now**.
+
+## Connecting Instagram (once)
+
+
+No Instagram password is used or stored. The account owner makes an access token with Meta's official tools:
+
+1. In the Instagram app: **Settings → Account type and tools → Switch to professional account** (Business), if it is not one already.
+2. On [developers.facebook.com](https://developers.facebook.com/apps) (log in with Facebook): **Create app** → use case **Manage messaging & content on Instagram** → finish creating it.
+3. In the app: **Instagram → API setup with Instagram login → Generate access tokens → Add account**, log in to Instagram on Instagram's own page and allow access, then press **Generate token** and copy it.
+4. On the bot's page → **Settings → Instagram connection**, paste the token and press **Connect**.
+
+The token lasts 60 days; the bot renews it every week by itself. If renewing ever fails (for example after a password change), the page says so: make a new token and connect again.
+
+## How it runs
+
+| File | Job |
+|---|---|
+| `netlify/functions/scheduled.mjs` | every 15 minutes, starts the worker |
+| `netlify/functions/worker-background.mjs` | publishes approved posts whose time has come, moves missed drafts, writes new drafts, renews the token (`netlify/lib/run.mjs`) |
+| `netlify/functions/api.mjs` | `/api/bot`, for the page |
+| `netlify/functions/login.mjs` | `/api/login` and `/api/logout` (`netlify/lib/auth.mjs`: one password, a signed cookie for 30 days, 20 wrong tries per day) |
+| `netlify/functions/image.mjs` | `/api/image/<key>`: the post pictures. Public, because Instagram downloads the picture from there. Keys are random |
+| `netlify/lib/writer.mjs` | captions and pictures (Gemini) |
+| `netlify/lib/instagram.mjs` | the Instagram API |
+| `public/index.html`, `src/app.js` | the page |
+
+Data is in the Netlify Blobs stores `bot` (settings, connection, posts, photo list) and `images` (JPEG pictures). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `SOCIAL_IMAGE_MODEL` (default `gemini-3.1-flash-image`), `INSTAGRAM_API_VERSION` (default `v25.0`), `SITE_URL` (defaults to the site's address). Each AI picture is a paid Gemini image call; uploading real photos avoids it.
+
+## Working on it
+
+```
+npm install
+npm test               # runs the bot end to end with Blobs, Gemini and Instagram replaced by stand-ins
+npm run build:preview  # then open public/index.html in a browser: a preview with sample posts
+```
+
+On the live site, `/?demo=1` is not available: the published build leaves the sample preview out.

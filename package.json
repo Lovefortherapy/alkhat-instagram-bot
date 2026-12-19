@@ -1,0 +1,19 @@
+{
+  "name": "alkhat-instagram-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs --dist",
+    "build:preview": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "3.8.0",
+    "@netlify/blobs": "11.1.6",
+    "jpeg-js": "0.4.4",
+    "pngjs": "7.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
