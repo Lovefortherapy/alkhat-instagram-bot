@@ -22,6 +22,8 @@ globalThis.fetch = async (url) => {
   throw new Error('unexpected ' + url)
 }
 
+const { ACCOUNTS } = await import('../netlify/lib/defaults.mjs')
+for (const a of ACCOUNTS) { a.starterDone = false; a.defaults.startAfter = '' } // the real dates are tested in dates.test.mjs
 const { default: api } = await import('../netlify/functions/api.mjs')
 const { default: login } = await import('../netlify/functions/login.mjs')
 const { runSocial } = await import('../netlify/lib/run.mjs')

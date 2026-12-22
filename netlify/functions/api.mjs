@@ -19,11 +19,11 @@ import { signedIn } from '../lib/auth.mjs'
 import { geminiConfigured } from '../lib/writer.mjs'
 import { connect, disconnect, getConnection } from '../lib/instagram.mjs'
 import {
-  allPosts, cleanHashtags, cleanSettings, deleteVideo, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos,
+  allPosts, cleanHashtags, cleanSettings, deleteVideo, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos, makeWay,
   MAX_VIDEO_BYTES, newImageKey, newPost, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
 } from '../lib/store.mjs'
-import { nextSlots } from '../lib/time.mjs'
-import { STARTERS } from '../lib/starter.mjs'
+import { upcomingSlots } from '../lib/time.mjs'
+import { starterFor } from '../lib/starter.mjs'
 import { ACCOUNTS } from '../lib/defaults.mjs'
 import { account, isAccount, withAccount } from '../lib/account.mjs'
 
@@ -31,10 +31,11 @@ const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 const MAX_LIBRARY = 200
 
 async function state() {
+  await makeWay(await getSettings())
   const [settings, connection, posts, library, status] = await Promise.all([
     getSettings(), getConnection(), allPosts(), libraryPhotos(), social().get('status', { type: 'json' }),
   ])
-  const STARTER = STARTERS[account().id]
+  const STARTER = starterFor(account())
   return {
     account: account().id,
     accounts: ACCOUNTS.map(({ id, label }) => ({ id, label })),
@@ -43,9 +44,9 @@ async function state() {
     gemini: geminiConfigured(),
     posts: posts.filter((p) => p.status !== 'skipped'),
     library,
-    upcoming: nextSlots(settings.slots, settings.timezone, Date.now(), settings.ahead),
+    upcoming: upcomingSlots(settings, Date.now(), settings.ahead),
     // Posting times for "Add your own post": the next 12, with what holds each now.
-    times: nextSlots(settings.slots, settings.timezone, Date.now(), 12).map((slot) => {
+    times: upcomingSlots(settings, Date.now(), 12).map((slot) => {
       const holder = posts.find((p) => holdsSlot(p) && p.slot === slot)
       return { slot, holder: holder ? (holder.imageSource === 'own' ? 'own' : holder.status) : null }
     }),
@@ -231,7 +232,7 @@ async function finishUpload(key) {
 // deleted); a time held by an approved post or another own post is not used. With no time asked
 // for, the first time not held by an approved or own post. Returns the time, or null.
 async function claimSlot(settings, posts, wanted) {
-  const times = nextSlots(settings.slots, settings.timezone, Date.now(), 60)
+  const times = upcomingSlots(settings, Date.now(), 60)
   const blocked = (slot) => posts.some((p) => holdsSlot(p) && p.slot === slot && (p.status === 'approved' || p.imageSource === 'own'))
   const slot = wanted ? (times.includes(wanted) && !blocked(wanted) ? wanted : null) : times.find((t) => !blocked(t))
   if (!slot) return null
@@ -241,7 +242,7 @@ async function claimSlot(settings, posts, wanted) {
 
 // Adds the shop's planned posts as drafts for the next posting times (each only once).
 async function loadStarter(settings) {
-  const STARTER = STARTERS[account().id]
+  const STARTER = starterFor(account())
   const zone = settings.timezone
   const localDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
   const loaded = new Set((await allPosts()).map((p) => p.starterId).filter(Boolean))
@@ -252,7 +253,7 @@ async function loadStarter(settings) {
   for (const item of ordered) {
     const posts = await allPosts()
     const taken = new Set([...plan.values()])
-    const times = nextSlots(settings.slots, zone, Date.now(), 60).filter((t) => !taken.has(t) && !posts.some((p) => holdsSlot(p) && p.slot === t && (p.status === 'approved' || p.imageSource === 'own')))
+    const times = upcomingSlots(settings, Date.now(), 60).filter((t) => !taken.has(t) && !posts.some((p) => holdsSlot(p) && p.slot === t && (p.status === 'approved' || p.imageSource === 'own')))
     const slot = item.latest ? times.filter((t) => localDay(t) <= item.latest).pop() : times[0]
     if (slot) plan.set(item.id, slot)
   }

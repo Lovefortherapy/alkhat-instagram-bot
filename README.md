@@ -11,7 +11,7 @@ Each account has its own posts, settings, photos, posting times and Instagram co
 | Posting times (default) | Tue 6:00 PM, Thu 3:30 PM | Wed 7:00 PM |
 | Captions | English and Arabic | English |
 | Pictures | only uploaded photos and videos: posters and Reels | posters drawn by the bot (`netlify/lib/love-poster.mjs`), photos optional |
-| Planned posts | 4 Reels, 5 posters | 3 Reels, 5 posters (`netlify/lib/starter-love.mjs`) |
+| Planned posts | none left: the shop scheduled its 4 Reels and 5 posters itself (`starterDone` in `defaults.mjs`) | 3 Reels, 5 posters (`netlify/lib/starter-love.mjs`) |
 
 Love for Therapy is mental health content, so its writer (`netlify/lib/love-writer.mjs`) has fixed safety rules: no diagnosis, no promised results, no medication advice, no client stories, nothing about crisis topics, and every caption ends with a line saying it is not a substitute for professional or emergency care. Every post still needs a person's approval.
 
@@ -33,6 +33,8 @@ The rest of this page describes Al Khat; Love for Therapy works the same way unl
 - **Add your own post**: upload a finished poster or a video (MP4 or MOV, up to 300 MB; posted as a Reel) and pick a time. Leave the caption empty and the bot writes one from the picture (for a video, from a frame of it). Your post takes the place of a bot draft at that time.
 
 Posting times default to **Tuesday 6:00 PM** and **Thursday 3:30 PM**, Dubai time (the account's best times: Tue 5 to 7 PM, Thu 3 to 4 PM). Change them under **Settings**.
+
+**Already scheduled on Instagram until** (Settings): the bot plans nothing on or before this day, and moves posts it had there to the first free times after it. Al Khat starts after 18 January 2027, Love for Therapy after 24 December 2026.
 
 ## Setting it up on Netlify (once)
 

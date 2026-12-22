@@ -2,9 +2,9 @@
 // two drafts the bot made from photos of the shop's work (in the poster frame) and the shop's
 // planned posts, ready to load. Nothing is sent anywhere.
 // The published site uses src/demo-off.js instead (no preview).
-import { nextSlots } from '../netlify/lib/time.mjs'
+import { upcomingSlots } from '../netlify/lib/time.mjs'
 import { ACCOUNTS } from '../netlify/lib/defaults.mjs'
-import { STARTERS } from '../netlify/lib/starter.mjs'
+import { starterFor } from '../netlify/lib/starter.mjs'
 
 const DEMO_IMAGES = { framed1: '../src/demo-assets/framed-jeep.jpg', framed2: '../src/demo-assets/framed-interior.jpg' }
 
@@ -45,7 +45,7 @@ let STARTER = null
 function seed(account) {
   const { defaults: DEFAULT_SETTINGS } = account
   const love = account.id === 'love'
-  const slots = nextSlots(DEFAULT_SETTINGS.slots, DEFAULT_SETTINGS.timezone, Date.now(), 12)
+  const slots = upcomingSlots(DEFAULT_SETTINGS, Date.now(), 12)
   const now = new Date().toISOString()
   db = dbs[account.id] = {
     account: account.id,
@@ -60,7 +60,7 @@ function seed(account) {
 }
 
 function refresh() {
-  const all = nextSlots(db.settings.slots, db.settings.timezone, Date.now(), 12)
+  const all = upcomingSlots(db.settings, Date.now(), 12)
   db.upcoming = all.slice(0, db.settings.ahead)
   db.times = all.map((slot) => {
     const p = db.posts.find((x) => x.slot === slot && ['draft', 'approved'].includes(x.status))
@@ -73,7 +73,7 @@ function refresh() {
 function loadStarter() {
   const zone = db.settings.timezone
   const day = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
-  const times = nextSlots(db.settings.slots, zone, Date.now(), 20)
+  const times = upcomingSlots(db.settings, Date.now(), 20)
   const plan = new Map()
   const xmas = STARTER.find((s) => s.latest)
   const xmasTime = times.filter((t) => day(t) <= xmas.latest).pop()
@@ -89,7 +89,7 @@ function loadStarter() {
 
 async function demoApiFn(path, { method = 'GET', body } = {}) {
   const account = ACCOUNTS.find((a) => path.endsWith(`account=${a.id}`)) || ACCOUNTS[0]
-  STARTER = STARTERS[account.id]
+  STARTER = starterFor(account)
   db = dbs[account.id]
   if (!db) seed(account)
   if (path === '/api/login' || path === '/api/logout') return { ok: true }

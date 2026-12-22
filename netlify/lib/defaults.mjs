@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   // Tuesday 6:00 PM and Thursday 3:30 PM, Dubai time (the person's best times: Tue 5-7 PM, Thu 3-4 PM).
   slots: [{ day: 2, time: '18:00' }, { day: 4, time: '15:30' }],
   timezone: 'Asia/Dubai',
+  startAfter: '2027-01-18', // the bot's posts come after this day: the shop scheduled everything up to it on Instagram itself
   ahead: 4, // how many upcoming posting times always have a post ready
   posterFrame: true, // put the bot's pictures and uploaded photos in the poster frame
   notifyEmail: '',
@@ -48,6 +49,7 @@ export const LOVE_SETTINGS = {
   },
   slots: [{ day: 3, time: '19:00' }], // once a week: Wednesday 7:00 PM, Dubai time
   timezone: 'Asia/Dubai',
+  startAfter: '2026-12-24', // scheduled on Instagram by hand up to this day
   ahead: 3,
   posterFrame: true,
   notifyEmail: '',
@@ -60,6 +62,7 @@ export const ACCOUNTS = [
     id: 'alkhat',
     label: 'Al Khat',
     store: 'bot',
+    starterDone: true, // the shop scheduled its planned posts on Instagram itself: the bot removes and no longer offers them
     defaults: DEFAULT_SETTINGS,
     ui: {
       starter: 'Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.',

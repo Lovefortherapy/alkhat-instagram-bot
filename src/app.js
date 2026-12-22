@@ -363,6 +363,7 @@ function renderSettings() {
   const add = el('button', { className: 'btn secondary small', type: 'button', textContent: '+ Add a posting time' })
   add.onclick = () => addSlot({ day: 2, time: '18:00' })
   const tz = el('input', { className: 'field', value: s.timezone })
+  const startAfter = el('input', { className: 'field', type: 'date', value: s.startAfter || '' })
   const ahead = el('input', { className: 'field', type: 'number', min: 1, max: 8, value: s.ahead })
   const frame = el('input', { type: 'checkbox', checked: s.posterFrame !== false })
   const email = el('input', { className: 'field', type: 'email', value: s.notifyEmail, placeholder: 'you@example.com' })
@@ -370,6 +371,7 @@ function renderSettings() {
   form.append(
     el('label', { className: 'lbl', textContent: 'Posting times' }), slotBox, add,
     el('label', { className: 'lbl', textContent: 'Time zone' }), tz,
+    el('label', { className: 'lbl', textContent: 'Already scheduled on Instagram until (the bot only posts after this day)' }), startAfter,
     el('label', { className: 'lbl', textContent: 'How many upcoming posts to keep ready' }), ahead,
     el('label', { className: 'check' }, frame, ' ' + current.ui.frame),
     el('label', { className: 'lbl', textContent: 'Email me when new drafts are ready (optional)' }), email,
@@ -378,7 +380,7 @@ function renderSettings() {
     e.preventDefault()
     const business = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]))
     const slots = [...slotBox.querySelectorAll('.slot-row')].map((r) => ({ day: Number(r.children[0].value), time: r.children[1].value }))
-    act(save, { action: 'save-settings', settings: { business, slots, timezone: tz.value, ahead: Number(ahead.value), posterFrame: frame.checked, notifyEmail: email.value } }, { status: 'Settings saved.' })
+    act(save, { action: 'save-settings', settings: { business, slots, timezone: tz.value, startAfter: startAfter.value, ahead: Number(ahead.value), posterFrame: frame.checked, notifyEmail: email.value } }, { status: 'Settings saved.' })
   }
 
   const conn = $('connectBody')
