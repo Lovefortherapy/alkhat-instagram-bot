@@ -71,6 +71,7 @@ test('an approved planned Reel is published as a Reel from its file', async () =
 })
 
 test('bot drafts are put in the poster frame', async () => {
+  await call({ action: 'upload-photo', data: jpeg.toString('base64') })
   const { draftPost } = await import('../netlify/lib/run.mjs')
   const { getSettings, images } = await import('../netlify/lib/store.mjs')
   const post = await draftPost(await getSettings(), '2027-03-02T14:00:00.000Z')

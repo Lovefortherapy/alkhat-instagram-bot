@@ -64,10 +64,10 @@ export const ACCOUNTS = [
     ui: {
       starter: 'Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.',
       photosTitle: 'Photos of your work',
-      photos: 'Real photos get more bookings than AI pictures. Upload photos of cars you worked on: the bot writes a post about each and puts it in the poster frame.',
-      noPhotos: 'No photos yet. Upload photos of cars you polished: the bot uses an unused photo for each new post, and only makes an AI picture when none are left.',
+      photos: 'Upload photos of cars you worked on. The bot makes a poster from one photo or a Reel from 3 to 5 photos, in turn, and writes the caption. It never makes AI pictures. Upload photos of the same car or the same kind of work together, so they land in the same Reel.',
+      noPhotos: 'No photos yet. The bot waits for your photos before it makes new posts.',
       tags: '#AlKhatAutoPolishing #KhorFakkan',
-      frame: 'Put the bot\'s pictures and my photos in the Al Khat poster frame',
+      frame: 'Put my photos in the Al Khat poster frame',
     },
   },
   {

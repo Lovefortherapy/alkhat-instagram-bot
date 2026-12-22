@@ -83,7 +83,7 @@ export function newPost(fields) {
     altText: '',
     imageKey: '',
     mediaType: 'image', // 'image', or 'video' for a Reel
-    imageSource: 'ai', // 'ai' (made by Gemini), 'drawn' (a Love for Therapy poster), 'photo' (from the photo library) or 'own' (a finished post the shop added)
+    imageSource: 'photo', // 'photo' (from the photo library), 'drawn' (a Love for Therapy poster) or 'own' (a finished post the shop added)
     // mediaPath: a file in public/ (the shop's planned posts); videoKey: an uploaded video (store "videos")
     createdAt: new Date().toISOString(),
     approvedAt: null,
@@ -130,6 +130,15 @@ export async function saveImage(bytes) {
 
 export const isJpeg = (bytes) => bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
+// Saves a finished video in parts, like an upload. Returns its key.
+export async function saveVideo(bytes) {
+  const key = newImageKey()
+  const parts = Math.ceil(bytes.length / VIDEO_PART_BYTES)
+  for (let i = 0; i < parts; i++) await videos().set(`${key}/${i}`, new Uint8Array(bytes.subarray(i * VIDEO_PART_BYTES, (i + 1) * VIDEO_PART_BYTES)))
+  await videos().setJSON(`meta/${key}`, { size: bytes.length, parts, type: 'video/mp4', complete: true, createdAt: new Date().toISOString() })
+  return key
+}
+
 export async function deleteVideo(key) {
   const meta = await videos().get(`meta/${key}`, { type: 'json' })
   for (let i = 0; i < (meta?.parts || 0); i++) await videos().delete(`${key}/${i}`)
@@ -142,8 +151,8 @@ export async function removePost(post) {
   const ownsImage = post.ownsImage ?? post.imageSource === 'ai'
   if (ownsImage && post.imageKey) await images().delete(post.imageKey)
   if (post.videoKey) await deleteVideo(post.videoKey)
-  if (post.photoId) {
-    const photo = await social().get(`library/${post.photoId}`, { type: 'json' })
+  for (const id of post.photoIds || [post.photoId].filter(Boolean)) {
+    const photo = await social().get(`library/${id}`, { type: 'json' })
     if (photo?.usedBy === post.id) await social().setJSON(`library/${photo.id}`, { ...photo, usedBy: null })
   }
 }

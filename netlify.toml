@@ -6,8 +6,12 @@
 [functions]
   node_bundler = "esbuild"
   # resvg (poster frame) is a native module; the fonts are read from disk.
-  external_node_modules = ["@resvg/resvg-js"]
+  external_node_modules = ["@resvg/resvg-js", "ffmpeg-static"]
   included_files = ["netlify/fonts/**"]
+
+# Only the worker makes Reels: ffmpeg and the music.
+[functions."worker-background"]
+  included_files = ["netlify/fonts/**", "netlify/audio/**", "node_modules/ffmpeg-static/ffmpeg"]
 
 [[headers]]
   for = "/*"
