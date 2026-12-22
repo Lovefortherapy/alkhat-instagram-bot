@@ -38,7 +38,7 @@ async function state() {
     account: account().id,
     accounts: ACCOUNTS.map(({ id, label }) => ({ id, label })),
     settings,
-    connection: connection ? { username: connection.username, connectedAt: connection.connectedAt, refreshedAt: connection.refreshedAt, expiresAt: connection.expiresAt, refreshError: connection.refreshError || null } : null,
+    connection: connection ? { username: connection.username, renews: connection.host !== 'facebook', connectedAt: connection.connectedAt, refreshedAt: connection.refreshedAt, expiresAt: connection.expiresAt, refreshError: connection.refreshError || null } : null,
     gemini: geminiConfigured(),
     posts: posts.filter((p) => p.status !== 'skipped'),
     library,

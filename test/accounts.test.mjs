@@ -67,7 +67,7 @@ test('a token already used for one account is refused for the other', async () =
   await call('alkhat', { action: 'connect', token: 'IGAA_ALKHATTOKEN_abcdefgh' })
   const wrong = await send('love', { action: 'connect', token: 'IGAA_ALKHATTOKEN_abcdefgh' })
   assert.equal(wrong.status, 400)
-  assert.match((await wrong.json()).error, /already connected to Al Khat/)
+  assert.match((await wrong.json()).error, /belongs to Al Khat/)
   assert.equal((await call('love')).connection, null)
   assert.equal((await call('love', { action: 'connect', token: 'IGAA_LOVETOKEN_abcdefghij' })).connection.username, 'love.test')
 })
