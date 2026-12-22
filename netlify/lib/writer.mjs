@@ -75,6 +75,19 @@ ${kind === 'own'
       : '- A photo from the business is attached: write about what it really shows. If it does not fit the post type, follow the photo.'}`
 }
 
+// Google's own reason for refusing a request: the client library's message leaves it out.
+export function geminiError(err) {
+  if (!err?.status) return err
+  let reason = ''
+  try {
+    const body = JSON.parse(err.body)
+    reason = (Array.isArray(body) ? body[0] : body).error.message
+  } catch {}
+  const help = err.status === 403 || /API key/i.test(reason) ? ' Check the key at aistudio.google.com/api-keys (GEMINI_API_KEY in Netlify).'
+    : err.status === 429 ? ' The free limit is used up for now; the bot tries again later.' : ''
+  return new Error(`Google Gemini refused the request (${err.status}). ${reason ? `Google says: "${String(reason).slice(0, 400)}"` : 'Google gave no reason.'}${help}`)
+}
+
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 // Returns { caption, hashtags, altText, headline, subtitleEn, subtitleAr }.
@@ -89,7 +102,7 @@ export async function writePost({ business, theme, recentCaptions, photos = [], 
     input,
     response_format: { type: 'text', mime_type: 'application/json', schema: love ? LOVE_SCHEMA : SCHEMA },
     store: false,
-  }, { timeout: CALL_TIMEOUT_MS })
+  }, { timeout: CALL_TIMEOUT_MS }).catch((err) => { throw geminiError(err) })
   const data = JSON.parse(interaction.output_text || '{}')
   if (typeof data.caption !== 'string' || !data.caption.trim()) throw new Error('Gemini wrote no caption')
   return {
