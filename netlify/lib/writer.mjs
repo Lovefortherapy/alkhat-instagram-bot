@@ -43,7 +43,7 @@ const SCHEMA = {
   required: ['caption', 'hashtags', 'alt_text', 'headline', 'subtitle_en', 'subtitle_ar'],
 }
 
-// kind: 'photo' (a photo of the work), 'reel' (several), 'drawn' (Love for Therapy, no photo), 'own' (a finished post or
+// kind: 'photo' (a photo of the work), 'reel' (several), 'video' (stills of a video of the work), 'drawn' (Love for Therapy, no photo), 'own' (a finished post or
 // a frame of a video the shop made, which already has its own text).
 function system(business, kind) {
   return `You write Instagram posts for a car care business. Posts must make people want to book.
@@ -68,6 +68,8 @@ Rules:
 - "headline", "subtitle_en", "subtitle_ar": text for the poster the picture is put in. "headline": 2 to 5 punchy English words, like "BRING BACK THE SHINE" or "CLEAN UNDER THE BONNET" (at most 24 letters). "subtitle_en": the service in 2 to 4 English words, like "Car body polishing". "subtitle_ar": the same service in Arabic, 2 to 4 words.
 ${kind === 'own'
     ? '- The attached picture is a finished post (or a frame of a video) made by the business: write the caption about what it shows and says. "headline", "subtitle_en" and "subtitle_ar": empty strings.'
+    : kind === 'video'
+      ? '- The attached pictures are the start, middle and end of one short video the business took of its work. It is posted as a Reel. Write only about what they really show.'
     : kind === 'reel'
       ? '- The attached photos from the business are shown one after the other in a short video (a Reel): write one caption, headline and service that fit all of them. Write only about what they really show.'
       : '- A photo from the business is attached: write about what it really shows. If it does not fit the post type, follow the photo.'}`

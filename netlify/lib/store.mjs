@@ -9,10 +9,12 @@
 //   internal-secret     random value the scheduled function shows the background worker (store "bot" only)
 //   worker-lock         { at } while the worker runs
 //   posts/<id>          one post (see newPost)
-//   library/<id>        { id, imageKey, uploadedAt, usedBy }  a photo uploaded on the page
+//   library/<id>        { id, imageKey, uploadedAt, usedBy }  a photo uploaded on the page; a video of the work also has
+//                       videoKey, and imageKey is a frame of it (null when the browser could not read one)
 // Store "images": JPEG bytes by imageKey (a random 32-character key). They are served to
 // anyone with the key at /api/image/<key>, because Instagram downloads the picture from there.
 import { randomBytes } from 'node:crypto'
+import { appendFile, writeFile } from 'node:fs/promises'
 import { listJSON, newId, store } from './common.mjs'
 import { isTime, nextSlots, validZone } from './time.mjs'
 import { DEFAULT_SETTINGS } from './defaults.mjs'
@@ -105,6 +107,12 @@ export const cleanHashtags = (value) => {
 // Instagram allows 2,200 characters and 30 hashtags.
 export const fullCaption = (post) => [post.caption.trim(), post.hashtags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2200)
 
+// The first `count` posting times after now that no draft or approved post holds, however far ahead.
+export function openSlots(settings, posts, count, now = Date.now()) {
+  const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
+  return nextSlots(settings.slots, settings.timezone, now, taken.size + count).filter((s) => !taken.has(s)).slice(0, count)
+}
+
 // The next `ahead` posting times that no draft or approved post holds yet.
 export function freeSlots(settings, posts, now = Date.now()) {
   const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
@@ -137,6 +145,14 @@ export async function saveVideo(bytes) {
   for (let i = 0; i < parts; i++) await videos().set(`${key}/${i}`, new Uint8Array(bytes.subarray(i * VIDEO_PART_BYTES, (i + 1) * VIDEO_PART_BYTES)))
   await videos().setJSON(`meta/${key}`, { size: bytes.length, parts, type: 'video/mp4', complete: true, createdAt: new Date().toISOString() })
   return key
+}
+
+// Writes an uploaded video to a file, part by part.
+export async function videoToFile(key, file) {
+  const meta = await videos().get(`meta/${key}`, { type: 'json' })
+  if (!meta) throw new Error('The uploaded video is gone')
+  await writeFile(file, '')
+  for (let i = 0; i < meta.parts; i++) await appendFile(file, Buffer.from(await videos().get(`${key}/${i}`, { type: 'arrayBuffer' })))
 }
 
 export async function deleteVideo(key) {

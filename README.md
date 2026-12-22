@@ -10,7 +10,7 @@ Each account has its own posts, settings, photos, posting times and Instagram co
 |---|---|---|
 | Posting times (default) | Tue 6:00 PM, Thu 3:30 PM | Wed 7:00 PM |
 | Captions | English and Arabic | English |
-| Pictures | only uploaded photos: posters, and Reels from 3 to 5 photos, in turn | posters drawn by the bot (`netlify/lib/love-poster.mjs`), photos optional |
+| Pictures | only uploaded photos and videos: posters and Reels | posters drawn by the bot (`netlify/lib/love-poster.mjs`), photos optional |
 | Planned posts | 4 Reels, 5 posters | 3 Reels, 5 posters (`netlify/lib/starter-love.mjs`) |
 
 Love for Therapy is mental health content, so its writer (`netlify/lib/love-writer.mjs`) has fixed safety rules: no diagnosis, no promised results, no medication advice, no client stories, nothing about crisis topics, and every caption ends with a line saying it is not a substitute for professional or emergency care. Every post still needs a person's approval.
@@ -22,7 +22,7 @@ The rest of this page describes Al Khat; Love for Therapy works the same way unl
 ## How it works
 
 1. **It drafts.** For each of the next posting times (4 by default) the bot writes a caption in English and Arabic, 10 to 18 hashtags and alt text, for a poster or a Reel. Posts rotate between care tips, service spotlights, myths and facts, showcases and booking reminders, and avoid repeating recent captions. It only uses facts from the business details under **Settings**; with no offer filled in, it never mentions prices or discounts.
-2. **Pictures.** Al Khat's posts are made only from the photos under **Photos of your work**, oldest first: a poster from one photo, or a Reel from 3 to 5 photos (`netlify/lib/reel.mjs`), in turn. The caption is written about what they show. With no unused photos, the bot waits. It never makes AI pictures.
+2. **Pictures.** Al Khat's posts are made only from the photos under **Photos of your work**, oldest first: a poster from one photo, or a Reel from 3 to 5 photos (`netlify/lib/reel.mjs`), in turn. An uploaded video of the work becomes a Reel in the same frame (its first 40 seconds, with the music instead of its own sound). The caption is written about what they show. New work gets the first open posting times, also when planned posts fill the next ones. With no unused photos, the bot waits. It never makes AI pictures.
 3. **The poster frame.** The picture is put in the same frame as the shop's own posters (`netlify/lib/poster.mjs`): navy header with **AL KHAT / AUTO POLISHING**, a headline and the service in English and Arabic, and a light blue footer with "Bring your car in today", **050 779 9698**, Saih Al Khor, Khor Fakkan and @alkhatautopolishing. The words come from **Settings**; the frame can be switched off there.
 4. **You approve.** Drafts wait under **Waiting for your OK**. Edit the caption or hashtags, then **Approve**, or **Write a different one**. Nothing is posted without approval. A draft not approved by its time moves to the next free posting time.
 5. **It posts.** Approved posts go out at their time, pictures as feed posts and videos as Reels. **Post now** publishes at once.

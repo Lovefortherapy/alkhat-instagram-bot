@@ -100,21 +100,24 @@ export function makePoster(fields) {
 
 // Where the photo is. Instagram's own buttons cover the lowest part of a Reel, so nothing important is below 1620.
 export const REEL_PHOTO = { y: 330, w: 1080, h: 1110 }
+export const REEL_TALL = { y: 0, w: 1080, h: 1440 } // an upright video, with the header on top of it
 export const renderPng = (svg) => Buffer.from(new Resvg(svg, renderOptions()).render().asPng())
 
 const SILVER = `<linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#d9dee6"/><stop offset="1" stop-color="#9aa4b2"/></linearGradient>`
 
 // The frame around the photos; see-through where the photo goes, unless `photo` is given (the cover).
-export function reelFrameSvg({ photo, headline, subtitleEn, subtitleAr, business }) {
-  const { y, h } = REEL_PHOTO
+// `seeThrough`: the header is on top of the picture (REEL_TALL) instead of above it.
+export function reelFrameSvg({ photo, seeThrough, headline, subtitleEn, subtitleAr, business }) {
+  const { y, h } = seeThrough ? REEL_TALL : REEL_PHOTO
   const title = business.posterTitle || 'AL KHAT'
   const head = String(headline || '').toUpperCase()
   const bottom = y + h
   const place = business.city || ''
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1920" viewBox="0 0 1080 1920">
-  <defs>${SILVER}<linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NAVY}" stop-opacity="0"/><stop offset="0.6" stop-color="${NAVY}" stop-opacity="0.8"/><stop offset="1" stop-color="${NAVY}"/></linearGradient></defs>
+  <defs>${SILVER}<linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NAVY}" stop-opacity="0"/><stop offset="0.6" stop-color="${NAVY}" stop-opacity="0.8"/><stop offset="1" stop-color="${NAVY}"/></linearGradient>
+  <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NAVY}" stop-opacity="0.95"/><stop offset="0.6" stop-color="${NAVY}" stop-opacity="0.7"/><stop offset="1" stop-color="${NAVY}" stop-opacity="0"/></linearGradient></defs>
   ${photo ? `<image x="0" y="${y}" width="1080" height="${h}" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/jpeg;base64,${photo.toString('base64')}"/>` : ''}
-  <rect width="1080" height="${y}" fill="${NAVY}"/><rect y="${bottom - 1}" width="1080" height="${1921 - bottom}" fill="${NAVY}"/>
+  ${seeThrough ? '<rect width="1080" height="460" fill="url(#top)"/>' : `<rect width="1080" height="${y}" fill="${NAVY}"/>`}<rect y="${bottom - 1}" width="1080" height="${1921 - bottom}" fill="${NAVY}"/>
   <rect y="${bottom - 420}" width="1080" height="420" fill="url(#dark)"/>
   <text x="540" y="222" text-anchor="middle" font-family="${F.title}" font-size="${fit(title, F.title, 860, 132)}" fill="url(#silver)" letter-spacing="4">${esc(title)}</text>
   <text x="540" y="290" text-anchor="middle" font-family="${F.sub}" font-size="42" fill="${BLUE}" letter-spacing="10">${esc(business.posterSubtitle || 'AUTO POLISHING')}</text>
