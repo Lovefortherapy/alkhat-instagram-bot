@@ -57,7 +57,8 @@ test('planned posts load once, Christmas before Christmas', async (t) => {
   t.mock.timers.reset()
 })
 
-test('an approved planned Reel is published as a Reel from its file', async () => {
+test('an approved planned Reel is published as a Reel from its file', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-19T19:00:00Z') })
   let s = await call()
   const reel = s.posts.find((p) => p.starterId === 'reel-polishing')
   await call({ action: 'approve', id: reel.id })
