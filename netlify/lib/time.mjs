@@ -57,6 +57,22 @@ export function nextSlots(slots, zone, fromMs, count) {
   return out
 }
 
+export const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
+
+// The next `count` posting times of an account after `fromMs`, all after the day settings.startAfter
+// (the days up to it are already scheduled on Instagram by the person).
+export function upcomingSlots(settings, fromMs, count) {
+  let from = fromMs
+  if (isDay(settings.startAfter)) {
+    const [y, m, d] = settings.startAfter.split('-').map(Number)
+    from = Math.max(from, zonedToUtc(y, m, d + 1, '00:00', settings.timezone) - 1)
+  }
+  return nextSlots(settings.slots, settings.timezone, from, count)
+}
+
+// The day (YYYY-MM-DD) of an instant in `zone`.
+export const localDay = (iso, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
+
 // "Tue 22 Dec, 6:00 PM" in the business's time zone.
 export const slotLabel = (iso, zone) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))

@@ -21,6 +21,8 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('unexpected ' + url)
 }
 
+const { ACCOUNTS } = await import('../netlify/lib/defaults.mjs')
+for (const a of ACCOUNTS) { a.starterDone = false; a.defaults.startAfter = '' } // the real dates are tested in dates.test.mjs
 const { connect, publishMedia, refreshIfDue, getConnection } = await import('../netlify/lib/instagram.mjs')
 const { getSettings } = await import('../netlify/lib/store.mjs')
 const { withAccount } = await import('../netlify/lib/account.mjs')

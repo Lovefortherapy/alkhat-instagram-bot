@@ -1,6 +1,6 @@
 // One run of the Instagram bot (netlify/functions/worker-background.mjs):
 //   1. keeps the Instagram token fresh
-//   2. moves drafts whose posting time passed without approval to the next free time
+//   2. keeps clear of the days the person scheduled on Instagram (settings.startAfter), and moves drafts whose posting time passed without approval to the next free time
 //   3. publishes approved posts whose time has come (only approved ones, never drafts)
 //   4. writes captions for the shop's own posts added without one
 //   5. drafts new posts so the next `ahead` posting times each have one, and emails the
@@ -14,14 +14,13 @@ import { makeLovePoster, PALETTES } from './love-poster.mjs'
 import { account } from './account.mjs'
 import {
   allPosts, cleanHashtags, firstFreeSlot, freeSlots, fullCaption, getSettings, holdsSlot, images, libraryPhotos,
-  mediaUrl, newPost, openSlots, saveImage, savePost, saveVideo, siteUrl, social, videoToFile,
+  makeWay, mediaUrl, newPost, openSlots, saveImage, savePost, saveVideo, siteUrl, social, videoToFile,
 } from './store.mjs'
-import { slotLabel } from './time.mjs'
+import { localDay, slotLabel } from './time.mjs'
 import { MAX_REEL_PHOTOS, makeReel, makeVideoReel, MIN_REEL_PHOTOS, videoStills } from './reel.mjs'
 import { geminiConfigured, nextTheme, writePost } from './writer.mjs'
 import { sendEmail } from './email.mjs'
 
-const localDay = (iso, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
 const LATE_LIMIT_MS = 3 * 60 * 60 * 1000 // an approved post may go out up to 3 hours after its time
 const LOCK_MS = 14 * 60 * 1000
 const MAX_NEW_PER_RUN = 4
@@ -44,6 +43,7 @@ export async function runSocial({ now = Date.now() } = {}) {
   try {
     const settings = await getSettings()
     let connection = await refreshIfDue(await getConnection())
+    await makeWay(settings, now)
     let posts = await allPosts()
 
     // 2. Missed times: drafts not approved in time, and approved posts that could not go out in time.

@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto'
 import { appendFile, writeFile } from 'node:fs/promises'
 import { listJSON, newId, store } from './common.mjs'
-import { isTime, nextSlots, validZone } from './time.mjs'
+import { isDay, isTime, localDay, upcomingSlots, validZone } from './time.mjs'
 import { DEFAULT_SETTINGS } from './defaults.mjs'
 import { account } from './account.mjs'
 
@@ -62,8 +62,10 @@ export function cleanSettings(input) {
   const ahead = Math.min(8, Math.max(1, Math.round(Number(input?.ahead) || account().defaults.ahead)))
   const notifyEmail = text(input?.notifyEmail, 200)
   if (notifyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail)) return { error: 'That email address does not look right.' }
+  const startAfter = text(input?.startAfter, 10)
+  if (startAfter && !isDay(startAfter)) return { error: 'Please choose a real date.' }
   const posterFrame = input?.posterFrame !== false
-  return { settings: { business, slots, timezone, ahead, posterFrame, notifyEmail } }
+  return { settings: { business, slots, timezone, startAfter, ahead, posterFrame, notifyEmail } }
 }
 
 export const saveSettings = (settings) => social().setJSON('settings', settings)
@@ -110,19 +112,37 @@ export const fullCaption = (post) => [post.caption.trim(), post.hashtags.join(' 
 // The first `count` posting times after now that no draft or approved post holds, however far ahead.
 export function openSlots(settings, posts, count, now = Date.now()) {
   const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
-  return nextSlots(settings.slots, settings.timezone, now, taken.size + count).filter((s) => !taken.has(s)).slice(0, count)
+  return upcomingSlots(settings, now, taken.size + count).filter((s) => !taken.has(s)).slice(0, count)
 }
 
 // The next `ahead` posting times that no draft or approved post holds yet.
 export function freeSlots(settings, posts, now = Date.now()) {
   const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
-  return nextSlots(settings.slots, settings.timezone, now, settings.ahead).filter((s) => !taken.has(s))
+  return upcomingSlots(settings, now, settings.ahead).filter((s) => !taken.has(s))
 }
 
 // The first posting time after now that no other post holds (however far ahead).
 export function firstFreeSlot(settings, posts, now = Date.now()) {
   const taken = new Set(posts.filter(holdsSlot).map((p) => p.slot))
-  return nextSlots(settings.slots, settings.timezone, now, taken.size + 1).find((s) => !taken.has(s)) || null
+  return upcomingSlots(settings, now, taken.size + 1).find((s) => !taken.has(s)) || null
+}
+
+// Keeps the bot off what the person already scheduled on Instagram: removes the planned posts they
+// scheduled themselves (starterDone), and moves posts planned on or before settings.startAfter
+// to the first free times after it. An approved post stays approved.
+export async function makeWay(settings, now = Date.now()) {
+  let posts = await allPosts()
+  if (account().starterDone) {
+    for (const post of posts.filter((p) => p.starterId && !p.postNow && (holdsSlot(p) || p.status === 'failed'))) await removePost(post)
+    posts = await allPosts()
+  }
+  const [first] = upcomingSlots(settings, 0, 1)
+  if (!settings.startAfter || !first) return
+  for (const post of posts.filter((p) => holdsSlot(p) && !p.postNow && p.slot && p.slot < first)) {
+    post.slot = firstFreeSlot(settings, posts.filter((p) => p !== post), now)
+    if (post.latestDay && post.slot && localDay(post.slot, settings.timezone) > post.latestDay) Object.assign(post, { status: 'skipped', slot: null })
+    await savePost(post)
+  }
 }
 
 /* ---------- images ---------- */

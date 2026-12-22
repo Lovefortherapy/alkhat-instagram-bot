@@ -173,4 +173,7 @@ Book your car in 📍 Saih Al Khor, Khor Fakkan
   },
 ]
 
-export const STARTERS = { alkhat: STARTER, love: LOVE_STARTER }
+const STARTERS = { alkhat: STARTER, love: LOVE_STARTER }
+
+// The planned posts the bot still has to post for an account (from ACCOUNTS).
+export const starterFor = (account) => (account.starterDone ? [] : STARTERS[account.id])
