@@ -3,8 +3,8 @@
 // planned posts, ready to load. Nothing is sent anywhere.
 // The published site uses src/demo-off.js instead (no preview).
 import { nextSlots } from '../netlify/lib/time.mjs'
-import { DEFAULT_SETTINGS } from '../netlify/lib/defaults.mjs'
-import { STARTER } from '../netlify/lib/starter.mjs'
+import { ACCOUNTS } from '../netlify/lib/defaults.mjs'
+import { STARTERS } from '../netlify/lib/starter.mjs'
 
 const DEMO_IMAGES = { framed1: '../src/demo-assets/framed-jeep.jpg', framed2: '../src/demo-assets/framed-interior.jpg' }
 
@@ -39,16 +39,21 @@ Bring your car in today 📍 Saih Al Khor, Khor Fakkan
   },
 ]
 
+const dbs = {}
 let db = null
-function seed() {
+let STARTER = null
+function seed(account) {
+  const { defaults: DEFAULT_SETTINGS } = account
+  const love = account.id === 'love'
   const slots = nextSlots(DEFAULT_SETTINGS.slots, DEFAULT_SETTINGS.timezone, Date.now(), 12)
   const now = new Date().toISOString()
-  db = {
+  db = dbs[account.id] = {
+    account: account.id,
     settings: structuredClone(DEFAULT_SETTINGS),
-    connection: { username: 'alkhatautopolishing', connectedAt: now, refreshedAt: now },
+    connection: love ? null : { username: 'alkhatautopolishing', connectedAt: now, refreshedAt: now },
     gemini: true,
-    library: [{ id: 'p1', imageKey: 'framed1', uploadedAt: now, usedBy: 'demo0' }],
-    posts: SAMPLES.map((s, i) => ({ id: 'demo' + i, status: 'draft', slot: slots[i], createdAt: now, updatedAt: now, mediaType: 'image', imageSource: 'photo', framed: true, altText: '', error: null, ...s })),
+    library: love ? [] : [{ id: 'p1', imageKey: 'framed1', uploadedAt: now, usedBy: 'demo0' }],
+    posts: (love ? [] : SAMPLES).map((s, i) => ({ id: 'demo' + i, status: 'draft', slot: slots[i], createdAt: now, updatedAt: now, mediaType: 'image', imageSource: 'photo', framed: true, altText: '', error: null, ...s })),
     status: { lastRun: now, errors: [] },
   }
   refresh()
@@ -83,7 +88,10 @@ function loadStarter() {
 }
 
 async function demoApiFn(path, { method = 'GET', body } = {}) {
-  if (!db) seed()
+  const account = ACCOUNTS.find((a) => path.endsWith(`account=${a.id}`)) || ACCOUNTS[0]
+  STARTER = STARTERS[account.id]
+  db = dbs[account.id]
+  if (!db) seed(account)
   if (path === '/api/login' || path === '/api/logout') return { ok: true }
   if (method === 'POST') {
     const post = db.posts.find((p) => p.id === body.id)
@@ -95,7 +103,7 @@ async function demoApiFn(path, { method = 'GET', body } = {}) {
     if (body.action === 'post-now') { edit(); Object.assign(post, { status: 'published', publishedAt: new Date().toISOString(), permalink: 'https://www.instagram.com/alkhatautopolishing/' }) }
     if (body.action === 'save-settings') db.settings = body.settings
     if (body.action === 'disconnect') db.connection = null
-    if (body.action === 'connect') db.connection = { username: 'alkhatautopolishing', connectedAt: new Date().toISOString() }
+    if (body.action === 'connect') db.connection = { username: account.id === 'love' ? 'your.account' : 'alkhatautopolishing', connectedAt: new Date().toISOString() }
     if (body.action === 'upload-photo') { const k = 'up' + Date.now(); DEMO_IMAGES[k] = 'data:image/jpeg;base64,' + body.data; db.library.unshift({ id: k, imageKey: k, uploadedAt: new Date().toISOString(), usedBy: null }) }
     if (body.action === 'delete-photo') db.library = db.library.filter((p) => p.id !== body.id)
     if (body.action === 'load-starter') loadStarter()

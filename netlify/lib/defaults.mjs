@@ -26,3 +26,62 @@ export const DEFAULT_SETTINGS = {
   posterFrame: true, // put the bot's pictures and uploaded photos in the poster frame
   notifyEmail: '',
 }
+
+// Love for Therapy. Business details are taken from https://lovefortherapy.com.
+export const LOVE_SETTINGS = {
+  business: {
+    name: 'Love for Therapy',
+    nameAr: '',
+    instagram: '', // not known yet: filled in under Settings
+    city: 'UAE, online and in person',
+    phone: '',
+    website: 'https://lovefortherapy.com',
+    services: 'Individual Therapy (adults and young people)\nMarriage Counselling (couples)\nBehaviour Support (children, teens and families)\nADHD and Neurodivergence Support\nParent and Caregiver Guidance\nInitial Consultation (a short first conversation, online)',
+    offer: '',
+    about: 'A calm, confidential, judgement-free space for therapy, online or in person. The therapist is Steffi Susan Benjamin: Master\'s degree in Psychology of Mental Health from the University of Edinburgh, ABA certification, CDA Licensed Behaviour Analyst. The website also has free affirmations and a private journal.',
+    tone: 'Warm, gentle and hopeful. Plain words, short sentences, no jargon. One or two soft emojis at most.',
+    languages: 'English',
+    posterTitle: 'Love for Therapy',
+    posterSubtitle: '',
+    posterCall: 'Book a session',
+    posterCallAr: '',
+  },
+  slots: [{ day: 3, time: '19:00' }], // once a week: Wednesday 7:00 PM, Dubai time
+  timezone: 'Asia/Dubai',
+  ahead: 3,
+  posterFrame: true,
+  notifyEmail: '',
+}
+
+// The Instagram accounts the bot runs. `store` is the Blobs store with the account's settings,
+// connection and posts (Al Khat keeps the original one). `ui` is wording for the page.
+export const ACCOUNTS = [
+  {
+    id: 'alkhat',
+    label: 'Al Khat',
+    store: 'bot',
+    defaults: DEFAULT_SETTINGS,
+    ui: {
+      starter: 'Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.',
+      photosTitle: 'Photos of your work',
+      photos: 'Real photos get more bookings than AI pictures. Upload photos of cars you worked on: the bot writes a post about each and puts it in the poster frame.',
+      noPhotos: 'No photos yet. Upload photos of cars you polished: the bot uses an unused photo for each new post, and only makes an AI picture when none are left.',
+      tags: '#AlKhatAutoPolishing #KhorFakkan',
+      frame: 'Put the bot\'s pictures and my photos in the Al Khat poster frame',
+    },
+  },
+  {
+    id: 'love',
+    label: 'Love for Therapy',
+    store: 'bot-love',
+    defaults: LOVE_SETTINGS,
+    ui: {
+      starter: 'Your 3 Reels and 5 posters, with captions. They go in the queue as drafts, one a week. Nothing is posted until you approve each one.',
+      photosTitle: 'Photos (optional)',
+      photos: 'The bot draws its own calm posters, so photos are not needed. If you add some (your room, a plant, a cup of tea), it puts them in a poster. Never upload a photo of a client or of client notes.',
+      noPhotos: 'No photos yet. That is fine: the bot draws its own posters.',
+      tags: '#LoveForTherapy #MentalHealthUAE',
+      frame: 'Put my photos in the Love for Therapy poster',
+    },
+  },
+]

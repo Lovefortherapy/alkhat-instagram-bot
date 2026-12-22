@@ -1,6 +1,23 @@
-# Alkhat Auto Polishing: Instagram bot
+# Instagram bot: Al Khat Auto Polishing and Love for Therapy
 
-A small web app that keeps the **@alkhatautopolishing** Instagram account posting. It drafts posts with Google Gemini, waits for a person to approve each one, and publishes approved posts at the best times through the official Instagram API. No Instagram password is used or stored.
+A small web app that keeps two Instagram accounts posting: **@alkhatautopolishing** and **Love for Therapy**. The two tabs at the top of the page switch between them. It drafts posts with Google Gemini, waits for a person to approve each one, and publishes approved posts at the best times through the official Instagram API. No Instagram password is used or stored.
+
+## The two accounts
+
+Each account has its own posts, settings, photos, posting times and Instagram connection (`ACCOUNTS` in `netlify/lib/defaults.mjs`). A token already connected to one account is refused for the other, so a post cannot go out on the wrong Instagram.
+
+| | Al Khat | Love for Therapy |
+|---|---|---|
+| Posting times (default) | Tue 6:00 PM, Thu 3:30 PM | Wed 7:00 PM |
+| Captions | English and Arabic | English |
+| Pictures | uploaded photos, else an AI picture, in the poster frame | posters drawn by the bot (`netlify/lib/love-poster.mjs`), no AI pictures |
+| Planned posts | 4 Reels, 5 posters | 3 Reels, 5 posters (`netlify/lib/starter-love.mjs`) |
+
+Love for Therapy is mental health content, so its writer (`netlify/lib/love-writer.mjs`) has fixed safety rules: no diagnosis, no promised results, no medication advice, no client stories, nothing about crisis topics, and every caption ends with a line saying it is not a substitute for professional or emergency care. Every post still needs a person's approval.
+
+The bot writes new posters by itself every week. It does not make new videos by itself: add them on the page, or add texts to `starter-love.mjs` and run `node scripts/make-love-starter.mjs` (needs ffmpeg).
+
+The rest of this page describes Al Khat; Love for Therapy works the same way unless the table says otherwise.
 
 ## How it works
 
@@ -35,7 +52,7 @@ No Instagram password is used or stored. The account owner makes an access token
 1. In the Instagram app: **Settings → Account type and tools → Switch to professional account** (Business), if it is not one already.
 2. On [developers.facebook.com](https://developers.facebook.com/apps) (log in with Facebook): **Create app** → use case **Manage messaging & content on Instagram** → finish creating it.
 3. In the app: **Instagram → API setup with Instagram login → Generate access tokens → Add account**, log in to Instagram on Instagram's own page and allow access, then press **Generate token** and copy it.
-4. On the bot's page → **Settings → Instagram connection**, paste the token and press **Connect**.
+4. On the bot's page, choose the account's tab → **Settings → Instagram connection**, paste the token and press **Connect**. One Meta app covers both accounts: repeat steps 3 and 4 for the other one.
 
 The token lasts 60 days; the bot renews it every week by itself. If renewing ever fails (for example after a password change), the page says so: make a new token and connect again.
 
@@ -56,7 +73,7 @@ The token lasts 60 days; the bot renews it every week by itself. If renewing eve
 | `netlify/lib/instagram.mjs` | the Instagram API |
 | `public/index.html`, `src/app.js` | the page |
 
-Data is in the Netlify Blobs stores `bot` (settings, connection, posts, photo list), `images` (JPEG pictures) and `videos` (uploaded videos). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `SOCIAL_IMAGE_MODEL` (default `gemini-3.1-flash-image`), `INSTAGRAM_API_VERSION` (default `v25.0`), `SITE_URL` (defaults to the site's address). Each AI picture is a paid Gemini image call; uploading real photos avoids it.
+Data is in the Netlify Blobs stores `bot` (Al Khat) and `bot-love` (Love for Therapy) (settings, connection, posts, photo list), `images` (JPEG pictures) and `videos` (uploaded videos). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `SOCIAL_IMAGE_MODEL` (default `gemini-3.1-flash-image`), `INSTAGRAM_API_VERSION` (default `v25.0`), `SITE_URL` (defaults to the site's address). Each AI picture is a paid Gemini image call; uploading real photos avoids it.
 
 ## Working on it
 

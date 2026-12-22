@@ -2,6 +2,8 @@
 // posts" on the page adds them as drafts for the next posting times, in this order. Nothing is
 // posted until each one is approved. `latest` (YYYY-MM-DD, local) keeps the Christmas Reel before
 // Christmas: it takes the last free posting time on or before that day, or is left out.
+import { LOVE_STARTER } from './starter-love.mjs'
+
 const TAGS = ['#AlKhatAutoPolishing', '#KhorFakkan', '#خورفكان', '#Sharjah', '#الشارقة', '#UAE', '#CarPolishing', '#تلميع_سيارات', '#CarDetailing', '#CarCare']
 
 export const STARTER = [
@@ -170,3 +172,5 @@ Book your car in 📍 Saih Al Khor, Khor Fakkan
     altText: 'Al Khat poster: polished white and red cars and a chrome Ford grille. Auto polishing and accessories fix. Book on 050 779 9698.',
   },
 ]
+
+export const STARTERS = { alkhat: STARTER, love: LOVE_STARTER }

@@ -10,6 +10,9 @@ a{color:var(--accent-dark)}
 .brand em{font-style:normal;font-weight:600;font-size:13px;color:#e6b866;margin-left:8px}
 .demo-banner{background:#fff3e0;border-bottom:1px solid #f0dcc0;color:#7a5520;font-size:13px;text-align:center;padding:8px 16px}
 .wrap{max-width:1160px;margin:0 auto;padding:22px 22px 60px;overflow-wrap:anywhere}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{flex:1;border:1px solid #cfd4df;border-radius:14px;padding:12px 16px;background:#fff;color:var(--ink);font-weight:650;cursor:pointer}
+.tab.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:24px}
 .card h2{margin:0 0 4px;font-size:23px;letter-spacing:-.4px}
 .card h3{margin:0 0 6px}

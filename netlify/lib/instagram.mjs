@@ -5,6 +5,9 @@
 // Tokens last 60 days and are refreshed by the worker every week (refresh_access_token).
 // Docs: https://developers.facebook.com/docs/instagram-platform/content-publishing/
 import { social } from './store.mjs'
+import { store } from './common.mjs'
+import { account } from './account.mjs'
+import { ACCOUNTS } from './defaults.mjs'
 
 const HOST = 'https://graph.instagram.com'
 const VERSION = () => process.env.INSTAGRAM_API_VERSION || 'v25.0'
@@ -39,6 +42,11 @@ export async function connect(token) {
   if (!me.user_id) throw new Error('Instagram did not say which account this token belongs to.')
   if (me.account_type && !['BUSINESS', 'MEDIA_CREATOR'].includes(me.account_type)) {
     throw new Error('This is a personal Instagram account. Switch it to a Business or Creator account in the Instagram app first.')
+  }
+  // One business's posts must never go out on the other's Instagram.
+  for (const other of ACCOUNTS.filter((a) => a.id !== account().id)) {
+    const theirs = await store(other.store).get('connection', { type: 'json' })
+    if (theirs?.userId === String(me.user_id)) throw new Error(`This token is for @${me.username}, which is already connected to ${other.label}. Make a token for the ${account().label} account.`)
   }
   const now = new Date().toISOString()
   const connection = { token, userId: String(me.user_id), username: me.username || '', connectedAt: now, refreshedAt: now, expiresAt: null }
