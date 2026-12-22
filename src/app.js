@@ -140,7 +140,7 @@ function renderTop() {
     : el('div', { className: 'warn-line', textContent: '⚠️ Instagram is not connected yet. Drafts are still written; approved posts wait until it is connected (see Settings below).' })
   const gem = data.gemini ? null : el('div', { className: 'warn-line', textContent: '⚠️ GEMINI_API_KEY is not set in Netlify, so the bot cannot write posts.' })
   const photos = current.id === 'alkhat' && !data.library.some((p) => !p.usedBy)
-    ? el('div', { className: 'warn-line', textContent: '📷 No unused photos. Upload photos of your work below and the bot makes the next posters and Reels from them.' }) : null
+    ? el('div', { className: 'warn-line', textContent: '📷 No unused photos or videos. Upload some of your work below and the bot makes the next posters and Reels from them.' }) : null
   const times = el('div', { className: 'times' }, el('span', { className: 'meta', textContent: 'Next posting times: ' }), data.upcoming.map((u) => el('span', { className: 'chip', textContent: when(u) })))
   const run = data.status?.lastRun
     ? el('p', { className: 'meta', textContent: `Bot last ran ${new Date(data.status.lastRun).toLocaleString()}.` + (data.status.errors?.length ? ' Problem: ' + data.status.errors.join(' ') : '') })
@@ -222,7 +222,7 @@ function postCard(post) {
 
 const sourceLabel = (post) => ({
   own: post.mediaType === 'video' ? '🎬 Your Reel' : '🖼️ Your post',
-  photo: post.mediaType === 'video' ? '🎬 Reel made from your photos' : post.framed ? '📷 Your photo, in the poster frame' : '📷 Your photo',
+  photo: post.mediaType === 'video' ? (post.fromVideo ? '🎬 Reel made from your video' : '🎬 Reel made from your photos') : post.framed ? '📷 Your photo, in the poster frame' : '📷 Your photo',
   drawn: '🎨 Poster drawn by the bot',
   ai: post.framed ? '✨ AI picture, in the poster frame' : '✨ AI picture',
 })[post.imageSource] || ''
@@ -271,11 +271,11 @@ function renderLibrary() {
   if (!data.library.length) box.append(el('p', { className: 'empty', textContent: current.ui.noPhotos }))
   const grid = el('div', { className: 'lib-grid' })
   data.library.forEach((photo) => {
-    const del = el('button', { className: 'lib-del', type: 'button', textContent: '✕', title: 'Delete photo', ariaLabel: 'Delete photo' })
-    del.onclick = () => { if (confirmInline(del, 'Delete this photo?')) act(del, { action: 'delete-photo', id: photo.id }) }
+    const del = el('button', { className: 'lib-del', type: 'button', textContent: '✕', title: 'Delete', ariaLabel: 'Delete' })
+    del.onclick = () => { if (confirmInline(del, photo.videoKey ? 'Delete this video?' : 'Delete this photo?')) act(del, { action: 'delete-photo', id: photo.id }) }
     grid.append(el('figure', { className: 'lib-item' },
-      el('img', { src: imageUrl(photo.imageKey), alt: 'Uploaded photo', loading: 'lazy' }),
-      el('figcaption', { textContent: photo.usedBy ? 'Used in a post' : 'Not used yet' }), del))
+      photo.imageKey ? el('img', { src: imageUrl(photo.imageKey), alt: photo.videoKey ? 'Uploaded video' : 'Uploaded photo', loading: 'lazy' }) : el('div', { className: 'lib-video', textContent: '🎬' }),
+      el('figcaption', { textContent: (photo.videoKey ? '🎬 ' : '') + (photo.usedBy === 'unreadable' ? 'Could not be read' : photo.usedBy ? 'Used in a post' : 'Not used yet') }), del))
   })
   box.append(grid)
 }
@@ -301,19 +301,33 @@ $('photoInput').onchange = async (e) => {
   const files = [...e.target.files]
   const path = botPath() // stays with this account if the person switches meanwhile
   e.target.value = ''
+  let done = 0
   for (const [i, file] of files.entries()) {
     $('uploadStatus').textContent = `Uploading ${i + 1} of ${files.length}…`
+    if (isVideo(file)) {
+      try {
+        const picture = await videoFrame(file).catch(() => null) // some phone videos cannot be shown by the browser; the bot can still read them
+        const videoKey = DEMO ? 'demo' : await uploadVideo(file, path, (pct) => { $('uploadStatus').textContent = `Uploading ${i + 1} of ${files.length}… ${pct}%` })
+        show(await request({ action: 'upload-clip', videoKey, picture }, path))
+        done++
+      } catch (err) {
+        flash(`${file.name}: ${err?.message || 'the upload stopped. Please try again.'}`, true)
+      }
+      continue
+    }
     try {
-      await act(null, { action: 'upload-photo', data: await toInstagramJpeg(file) }, { path })
+      const jpeg = await toInstagramJpeg(file)
+      await act(null, { action: 'upload-photo', data: jpeg }, { path })
+      done++
     } catch {
       flash(`Could not read ${file.name}. Please use a JPEG, PNG or HEIC photo.`, true)
     }
   }
-  if (files.length && data.gemini && botPath() === path) {
+  if (done && data.gemini && botPath() === path) {
     const before = data.posts.length
-    await act(null, { action: 'make-drafts' }, { path, status: 'The bot is making posts from your photos. A Reel takes a minute or two.', after: () => watch((d) => d.posts.length > before) })
+    await act(null, { action: 'make-drafts' }, { path, status: 'The bot is making posts from what you uploaded. A Reel takes a few minutes.', after: () => watch((d) => d.posts.length > before) })
   }
-  $('uploadStatus').textContent = files.length ? `${files.length} uploaded.` : ''
+  $('uploadStatus').textContent = files.length ? `${done} of ${files.length} uploaded.` : ''
 }
 
 /* ---------- settings ---------- */
@@ -410,6 +424,21 @@ function renderOwnForm() {
   select.value = keep
 }
 
+const isVideo = (file) => file.type.startsWith('video/') || /\.(mp4|mov|m4v)$/i.test(file.name)
+
+// Uploads a video in parts. Returns its key.
+async function uploadVideo(file, path, progress) {
+  const type = file.type === 'video/quicktime' || /\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4'
+  const { key, partBytes } = await request({ action: 'video-start', size: file.size, type }, path)
+  const parts = Math.ceil(file.size / partBytes)
+  for (let i = 0; i < parts; i++) {
+    progress(Math.round((i / parts) * 100))
+    const res = await fetch(`/api/upload/${key}/${i}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(i * partBytes, (i + 1) * partBytes) })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The upload stopped. Please try again.')
+  }
+  return key
+}
+
 // A frame of the video (about 1 second in), as a JPEG, for the page and for the bot's caption.
 function videoFrame(file) {
   return new Promise((resolve, reject) => {
@@ -423,6 +452,7 @@ function videoFrame(file) {
       URL.revokeObjectURL(url)
       c.toBlob(async (blob) => resolve(base64(new Uint8Array(await blob.arrayBuffer()))), 'image/jpeg', 0.85)
     }
+    setTimeout(() => reject(new Error('This video cannot be shown by the browser.')), 15000)
     v.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This video cannot be read. Please use an MP4 or MOV file.')) }
   })
 }
@@ -442,20 +472,13 @@ $('ownForm').onsubmit = async (e) => {
   const path = botPath() // stays with this account if the person switches meanwhile
   button.disabled = true
   try {
-    const video = file.type.startsWith('video/')
+    const video = isVideo(file)
     const body = { action: 'add-post', mediaType: video ? 'video' : 'image', caption: $('ownCaption').value, hashtags: $('ownTags').value, slot: $('ownTime').value }
     if (video) {
       status.textContent = 'Reading the video…'
       body.picture = await videoFrame(file)
       if (!DEMO) {
-        const { key, partBytes } = await request({ action: 'video-start', size: file.size, type: file.type || 'video/mp4' }, path)
-        const parts = Math.ceil(file.size / partBytes)
-        for (let i = 0; i < parts; i++) {
-          status.textContent = `Uploading the video… ${Math.round((i / parts) * 100)}%`
-          const res = await fetch(`/api/upload/${key}/${i}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(i * partBytes, (i + 1) * partBytes) })
-          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'The upload stopped. Please try again.')
-        }
-        body.videoKey = key
+        body.videoKey = await uploadVideo(file, path, (pct) => { status.textContent = `Uploading the video… ${pct}%` })
       }
     } else {
       status.textContent = 'Preparing the picture…'
@@ -478,6 +501,8 @@ function render() {
   renderTabs()
   $('photosTitle').textContent = current.ui.photosTitle
   $('photosText').textContent = current.ui.photos
+  $('uploadLabel').textContent = current.ui.upload
+  $('photoInput').accept = current.ui.clips ? 'image/*,video/mp4,video/quicktime' : 'image/*'
   $('ownTags').placeholder = current.ui.tags
   renderTop()
   renderStarter()

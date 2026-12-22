@@ -8,6 +8,7 @@
 //     post-now { id }  approve and publish at once
 //     make-drafts      run the worker now (fills free posting times)
 //     upload-photo { data }  a JPEG (base64), already resized by the page
+//     upload-clip { videoKey, picture }  a video of the work (after video-start and the upload); picture: a frame of it, or none
 //     delete-photo { id }
 //     video-start { size, type }  → { key, partBytes }; then PUT /api/upload/<key>/<n> (netlify/functions/upload.mjs)
 //     add-post { mediaType, picture, videoKey, caption, hashtags, slot }  one of the shop's own posts: a finished
@@ -18,7 +19,7 @@ import { signedIn } from '../lib/auth.mjs'
 import { geminiConfigured } from '../lib/writer.mjs'
 import { connect, disconnect, getConnection } from '../lib/instagram.mjs'
 import {
-  allPosts, cleanHashtags, cleanSettings, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos,
+  allPosts, cleanHashtags, cleanSettings, deleteVideo, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos,
   MAX_VIDEO_BYTES, newImageKey, newPost, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
 } from '../lib/store.mjs'
 import { nextSlots } from '../lib/time.mjs'
@@ -154,14 +155,25 @@ async function handle(req) {
       await social().setJSON(`library/${id}`, { id, imageKey, uploadedAt: new Date().toISOString(), usedBy: null })
       break
     }
+    case 'upload-clip': {
+      if (account().id !== 'alkhat') return fail(400, 'Videos of the work are only for Al Khat. Use Add your own post here.')
+      if ((await libraryPhotos()).length >= MAX_LIBRARY) return fail(400, `The library holds ${MAX_LIBRARY} photos and videos. Delete some first.`)
+      const { videoKey, error } = await finishUpload(body.videoKey)
+      if (error) return fail(400, error)
+      const picture = typeof body.picture === 'string' && body.picture.length < MAX_PHOTO_BYTES * 1.4 ? Buffer.from(body.picture, 'base64') : null
+      const id = videoKey.slice(0, 12)
+      await social().setJSON(`library/${id}`, { id, videoKey, imageKey: picture && isJpeg(picture) ? await saveImage(picture) : null, uploadedAt: new Date().toISOString(), usedBy: null })
+      break
+    }
     case 'delete-photo': {
       const photo = typeof body.id === 'string' ? await social().get(`library/${body.id}`, { type: 'json' }) : null
       if (!photo) return fail(404, 'Photo not found.')
       const usedBy = photo.usedBy ? await getPost(photo.usedBy) : null
-      if (usedBy && ['draft', 'approved', 'publishing'].includes(usedBy.status)) return fail(400, 'This photo is in a post that is waiting. Delete or redo that post first.')
+      if (usedBy && ['draft', 'approved', 'publishing'].includes(usedBy.status)) return fail(400, 'This is in a post that is waiting. Delete or redo that post first.')
       await social().delete(`library/${photo.id}`)
       // A posted photo stays, as the post's picture on this page.
-      if (!usedBy) await images().delete(photo.imageKey)
+      if (photo.imageKey && (!usedBy || photo.videoKey)) await images().delete(photo.imageKey)
+      if (photo.videoKey) await deleteVideo(photo.videoKey) // the Reel made from it is a separate file
       break
     }
     case 'video-start': {
@@ -179,12 +191,9 @@ async function handle(req) {
       const video = body.mediaType === 'video'
       let videoKey = null
       if (video) {
-        videoKey = typeof body.videoKey === 'string' && /^[0-9a-f]{32}$/.test(body.videoKey) ? body.videoKey : ''
-        const meta = videoKey ? await videos().get(`meta/${videoKey}`, { type: 'json' }) : null
-        if (!meta) return fail(400, 'The video upload was not found. Please try again.')
-        const { blobs } = await videos().list({ prefix: `${videoKey}/` })
-        if (blobs.length !== meta.parts) return fail(400, 'The video did not finish uploading. Please try again.')
-        await videos().setJSON(`meta/${videoKey}`, { ...meta, complete: true })
+        const upload = await finishUpload(body.videoKey)
+        if (upload.error) return fail(400, upload.error)
+        videoKey = upload.videoKey
       }
       const posts = await allPosts()
       const slot = await claimSlot(settings, posts, typeof body.slot === 'string' ? body.slot : '')
@@ -205,6 +214,17 @@ async function handle(req) {
       return fail(400, 'Unknown action')
   }
   return json(await state())
+}
+
+// Checks that every part of an uploaded video arrived. Returns { videoKey } or { error }.
+async function finishUpload(key) {
+  const videoKey = typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : ''
+  const meta = videoKey ? await videos().get(`meta/${videoKey}`, { type: 'json' }) : null
+  if (!meta) return { error: 'The video upload was not found. Please try again.' }
+  const { blobs } = await videos().list({ prefix: `${videoKey}/` })
+  if (blobs.length !== meta.parts) return { error: 'The video did not finish uploading. Please try again.' }
+  await videos().setJSON(`meta/${videoKey}`, { ...meta, complete: true })
+  return { videoKey }
 }
 
 // Frees a posting time for one of the shop's own posts: a draft the bot wrote gives way (it is

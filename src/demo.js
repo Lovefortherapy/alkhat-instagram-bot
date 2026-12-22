@@ -105,6 +105,7 @@ async function demoApiFn(path, { method = 'GET', body } = {}) {
     if (body.action === 'disconnect') db.connection = null
     if (body.action === 'connect') db.connection = { username: account.id === 'love' ? 'your.account' : 'alkhatautopolishing', connectedAt: new Date().toISOString() }
     if (body.action === 'upload-photo') { const k = 'up' + Date.now(); DEMO_IMAGES[k] = 'data:image/jpeg;base64,' + body.data; db.library.unshift({ id: k, imageKey: k, uploadedAt: new Date().toISOString(), usedBy: null }) }
+    if (body.action === 'upload-clip') { const k = 'clip' + Date.now(); if (body.picture) DEMO_IMAGES[k] = 'data:image/jpeg;base64,' + body.picture; db.library.unshift({ id: k, imageKey: body.picture ? k : null, videoKey: k, uploadedAt: new Date().toISOString(), usedBy: null }) }
     if (body.action === 'delete-photo') db.library = db.library.filter((p) => p.id !== body.id)
     if (body.action === 'load-starter') loadStarter()
     if (body.action === 'add-post') {

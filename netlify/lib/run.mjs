@@ -5,16 +5,19 @@
 //   4. writes captions for the shop's own posts added without one
 //   5. drafts new posts so the next `ahead` posting times each have one, and emails the
 //      notification address that posts are waiting for approval
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { getConnection, publishMedia, refreshIfDue } from './instagram.mjs'
 import { makePoster } from './poster.mjs'
 import { makeLovePoster, PALETTES } from './love-poster.mjs'
 import { account } from './account.mjs'
 import {
   allPosts, cleanHashtags, firstFreeSlot, freeSlots, fullCaption, getSettings, holdsSlot, images, libraryPhotos,
-  mediaUrl, newPost, saveImage, savePost, saveVideo, siteUrl, social,
+  mediaUrl, newPost, openSlots, saveImage, savePost, saveVideo, siteUrl, social, videoToFile,
 } from './store.mjs'
 import { slotLabel } from './time.mjs'
-import { MAX_REEL_PHOTOS, makeReel, MIN_REEL_PHOTOS } from './reel.mjs'
+import { MAX_REEL_PHOTOS, makeReel, makeVideoReel, MIN_REEL_PHOTOS, videoStills } from './reel.mjs'
 import { geminiConfigured, nextTheme, writePost } from './writer.mjs'
 import { sendEmail } from './email.mjs'
 
@@ -96,7 +99,11 @@ export async function runSocial({ now = Date.now() } = {}) {
 
     // 5. Draft new posts for free posting times.
     posts = await allPosts()
-    const free = freeSlots(settings, posts, now).slice(0, MAX_NEW_PER_RUN)
+    let wanted = freeSlots(settings, posts, now).length
+    // New photos and videos become posts soon, also when the next times are taken by planned posts:
+    // they get the first open times after those (up to `ahead` of them waiting at once).
+    if (account().id === 'alkhat') wanted = Math.max(wanted, settings.ahead - posts.filter((p) => holdsSlot(p) && p.imageSource === 'photo').length)
+    const free = openSlots(settings, posts, Math.min(wanted, MAX_NEW_PER_RUN), now)
     const fresh = []
     if (!free.length || !(await canDraft())) {
       // Nothing to do: every posting time has a post, or the bot is waiting for photos.
@@ -123,14 +130,14 @@ export async function runSocial({ now = Date.now() } = {}) {
   }
 }
 
-// Unused uploaded photos, oldest first.
+// Unused uploaded photos and videos, oldest first.
 const unusedPhotos = async () => (await libraryPhotos()).filter((p) => !p.usedBy).sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
 
 // Al Khat's posts are only ever made from real photos; Love for Therapy's posters can also be drawn without one.
 export const canDraft = async () => account().id === 'love' || (await unusedPhotos()).length > 0
 
-// Writes one draft for `slot`. Al Khat: a poster from one photo or a Reel from several, in turn.
-// Returns null when there is no photo to use.
+// Writes one draft for `slot`. Al Khat: a Reel from an uploaded video, or from
+// photos a poster (one photo) or a Reel (several), in turn. Returns null when there is nothing to use.
 export async function draftPost(settings, slot) {
   const love = account().id === 'love'
   const posts = await allPosts()
@@ -138,8 +145,10 @@ export async function draftPost(settings, slot) {
   const theme = nextTheme(recent)
   const unused = await unusedPhotos()
   if (!love && !unused.length) return null
-  const wantReel = !love && unused.length >= MIN_REEL_PHOTOS && recent.find((p) => p.imageSource === 'photo')?.mediaType !== 'video'
-  let used = unused.slice(0, wantReel ? MAX_REEL_PHOTOS : 1)
+  if (unused[0]?.videoKey) return draftFromVideo(settings, slot, unused[0], theme, recent)
+  const photos = unused.filter((p) => !p.videoKey)
+  const wantReel = !love && photos.length >= MIN_REEL_PHOTOS && recent.find((p) => p.imageSource === 'photo')?.mediaType !== 'video'
+  let used = photos.slice(0, wantReel ? MAX_REEL_PHOTOS : 1)
   const bytes = await Promise.all(used.map(async (p) => Buffer.from(await images().get(p.imageKey, { type: 'arrayBuffer' }))))
   const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photos: bytes, kind: wantReel ? 'reel' : bytes.length ? 'photo' : 'drawn' })
   const words = { headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
@@ -180,12 +189,54 @@ export async function draftPost(settings, slot) {
     framed: !!picture,
     photoIds: used.map((p) => p.id),
   })
+  return saveDraft(settings, post, used)
+}
+
+async function saveDraft(settings, post, used) {
   // Double-check the time is still free (a person may have used "Post now" meanwhile).
-  const taken = (await allPosts()).some((p) => holdsSlot(p) && p.slot === slot)
+  const taken = (await allPosts()).some((p) => holdsSlot(p) && p.slot === post.slot)
   if (taken) post.slot = firstFreeSlot(settings, await allPosts())
   await savePost(post)
-  for (const photo of used) await social().setJSON(`library/${photo.id}`, { ...photo, usedBy: post.id })
+  for (const item of used) await social().setJSON(`library/${item.id}`, { ...item, usedBy: post.id })
   return post
+}
+
+// A Reel from a video of the work: in the shop's frame, with the music and the phone number.
+async function draftFromVideo(settings, slot, item, theme, recent) {
+  const dir = await mkdtemp(join(tmpdir(), 'work-'))
+  try {
+    const source = join(dir, 'source')
+    let stills
+    try {
+      await videoToFile(item.videoKey, source)
+      stills = await videoStills(source)
+    } catch (err) {
+      // Set aside, so one broken file does not hold up everything uploaded after it.
+      console.error('Reading an uploaded video failed', err)
+      await social().setJSON(`library/${item.id}`, { ...item, usedBy: 'unreadable' })
+      throw new Error('One of your videos could not be read. Please upload it again as an MP4 or MOV file.')
+    }
+    const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photos: stills, kind: 'video' })
+    const words = { headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
+    let videoKey = null
+    let picture
+    try {
+      const reel = await makeVideoReel({ source, still: stills[1] || stills[0], ...words })
+      videoKey = await saveVideo(reel.video)
+      picture = reel.cover
+    } catch (err) {
+      // Better a poster than no post.
+      console.error('Making a Reel from a video failed', err)
+      picture = makePoster({ photo: stills[1] || stills[0], ...words })
+    }
+    return await saveDraft(settings, newPost({
+      slot, theme, caption: written.caption, hashtags: cleanHashtags(written.hashtags), altText: written.altText,
+      mediaType: videoKey ? 'video' : 'image', videoKey, imageKey: await saveImage(picture),
+      imageSource: 'photo', fromVideo: true, ownsImage: true, framed: true, photoIds: [item.id],
+    }), [item])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 // A post the shop made itself (a finished poster or a Reel) that was added without a caption:
