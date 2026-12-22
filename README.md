@@ -43,6 +43,8 @@ Posting times default to **Tuesday 6:00 PM** and **Thursday 3:30 PM**, Dubai tim
    - `APP_PASSWORD`: the password for the bot's page (pick a long one).
    - One of these, for the words only (tried in this order): `GROQ_API_KEY` ([Groq](https://console.groq.com/keys), free plan), `ANTHROPIC_API_KEY` (Claude; Netlify's AI Gateway sets it by itself and charges Netlify credits), `GEMINI_API_KEY` ([Google AI Studio](https://aistudio.google.com/apikey)). When none answers, Al Khat's posts get ready-made captions (`netlify/lib/ready.mjs`).
    - Optional, for "posts are waiting" emails: `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified in [Resend](https://resend.com)). Then fill in the email under Settings on the page.
+
+   A new or changed variable reaches the bot only in a deploy that was built after it was saved.
 3. Deploy, open the site, sign in with `APP_PASSWORD`, and fill in the phone number, services and any current offer under **Settings**.
 4. Connect Instagram (below). The bot writes its first drafts within 15 minutes, or press **Write drafts now**.
 
@@ -75,7 +77,7 @@ A token is refused when it is for the other business, or for another username th
 | `netlify/edge-functions/video.js` | `/api/video/<key>`: an uploaded video, public for Instagram (an edge function, because normal functions cannot send files this large) |
 | `netlify/lib/poster.mjs` | the poster frame, drawn with resvg and the fonts in `netlify/fonts` (Cinzel, Barlow Condensed, Tajawal; SIL Open Font License) |
 | `netlify/lib/starter.mjs`, `public/starter` | the shop's planned posts |
-| `netlify/lib/writer.mjs` | captions and pictures (Gemini) |
+| `netlify/lib/writer.mjs` | captions (Groq, Claude or Gemini) and pictures (Gemini) |
 | `netlify/lib/instagram.mjs` | the Instagram API |
 | `public/index.html`, `src/app.js` | the page |
 
