@@ -138,7 +138,7 @@ function renderTop() {
     ? el('div', { className: 'ok-line' }, '✅ Connected to Instagram as ', el('b', { textContent: '@' + (c.username || 'your account') }),
       c.refreshError ? el('span', { className: 'warn', textContent: ` (token refresh failed: ${c.refreshError}. Connect again with a new token.)` }) : null)
     : el('div', { className: 'warn-line', textContent: '⚠️ Instagram is not connected yet. Drafts are still written; approved posts wait until it is connected (see Settings below).' })
-  const gem = data.gemini ? null : el('div', { className: 'warn-line', textContent: '⚠️ GEMINI_API_KEY is not set in Netlify, so the bot cannot write posts.' })
+  const gem = data.ai ? null : el('div', { className: 'warn-line', textContent: '⚠️ No AI key is set in Netlify, so the bot cannot write posts.' })
   const photos = current.id === 'alkhat' && !data.library.some((p) => !p.usedBy)
     ? el('div', { className: 'warn-line', textContent: '📷 No unused photos or videos. Upload some of your work below and the bot makes the next posters and Reels from them.' }) : null
   const times = el('div', { className: 'times' }, el('span', { className: 'meta', textContent: 'Next posting times: ' }), data.upcoming.map((u) => el('span', { className: 'chip', textContent: when(u) })))
@@ -217,12 +217,12 @@ function postCard(post) {
       el('div', { className: 'row-left' }, buttons))
   return el('article', { className: 'post' },
     media(post),
-    el('div', { className: 'post-main' }, head, el('p', { className: 'meta theme', textContent: post.theme }), body))
+    el('div', { className: 'post-main' }, head, el('p', { className: 'meta theme', textContent: post.readyMade ? 'Ready-made words, because no AI answered. Check that they fit.' : post.theme }), body))
 }
 
 const sourceLabel = (post) => ({
   own: post.mediaType === 'video' ? '🎬 Your Reel' : '🖼️ Your post',
-  photo: post.mediaType === 'video' ? (post.fromVideo ? '🎬 Reel made from your video' : '🎬 Reel made from your photos') : post.framed ? '📷 Your photo, in the poster frame' : '📷 Your photo',
+  photo: post.mediaType === 'video' ? (post.fromVideo ? '🎬 Reel made from your video' : '🎬 Reel made from your photos') : post.framed ? '📷 Your photo, in your poster design' : '📷 Your photo',
   drawn: '🎨 Poster drawn by the bot',
   ai: post.framed ? '✨ AI picture, in the poster frame' : '✨ AI picture',
 })[post.imageSource] || ''
@@ -323,7 +323,7 @@ $('photoInput').onchange = async (e) => {
       flash(`Could not read ${file.name}. Please use a JPEG, PNG or HEIC photo.`, true)
     }
   }
-  if (done && data.gemini && botPath() === path) {
+  if (done && data.ai && botPath() === path) {
     const before = data.posts.length
     await act(null, { action: 'make-drafts' }, { path, status: 'The bot is making posts from what you uploaded. A Reel takes a few minutes.', after: () => watch((d) => d.posts.length > before) })
   }

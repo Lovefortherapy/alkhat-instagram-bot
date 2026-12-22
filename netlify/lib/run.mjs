@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getConnection, publishMedia, refreshIfDue } from './instagram.mjs'
-import { makePoster } from './poster.mjs'
+import { makePoster, POSTER_DESIGNS } from './poster.mjs'
 import { makeLovePoster, PALETTES } from './love-poster.mjs'
 import { account } from './account.mjs'
 import {
@@ -17,8 +17,9 @@ import {
   makeWay, mediaUrl, newPost, openSlots, saveImage, savePost, saveVideo, siteUrl, social, videoToFile,
 } from './store.mjs'
 import { localDay, slotLabel } from './time.mjs'
-import { MAX_REEL_PHOTOS, makeReel, makeVideoReel, MIN_REEL_PHOTOS, videoStills } from './reel.mjs'
-import { geminiConfigured, nextTheme, writePost } from './writer.mjs'
+import { jpegSize, MAX_REEL_PHOTOS, makeReel, makeVideoReel, MIN_REEL_PHOTOS, videoStills } from './reel.mjs'
+import { aiConfigured, nextTheme, writePost } from './writer.mjs'
+import { readyPost } from './ready.mjs'
 import { sendEmail } from './email.mjs'
 
 const LATE_LIMIT_MS = 3 * 60 * 60 * 1000 // an approved post may go out up to 3 hours after its time
@@ -88,7 +89,7 @@ export async function runSocial({ now = Date.now() } = {}) {
     // 4. Captions for the shop's own posts that were added without one.
     posts = await allPosts()
     for (const post of posts.filter((p) => p.needsCaption && holdsSlot(p))) {
-      if (!geminiConfigured()) break
+      if (!aiConfigured()) break
       try {
         await captionOwnPost(settings, post, posts)
       } catch (err) {
@@ -105,15 +106,17 @@ export async function runSocial({ now = Date.now() } = {}) {
     if (account().id === 'alkhat') wanted = Math.max(wanted, settings.ahead - posts.filter((p) => holdsSlot(p) && p.imageSource === 'photo').length)
     const free = openSlots(settings, posts, Math.min(wanted, MAX_NEW_PER_RUN), now)
     const fresh = []
+    let readyMade = ''
     if (!free.length || !(await canDraft())) {
       // Nothing to do: every posting time has a post, or the bot is waiting for photos.
-    } else if (!geminiConfigured()) report.errors.push('GEMINI_API_KEY is not set, so no drafts can be written.')
+    } else if (!aiConfigured() && account().id === 'love') report.errors.push('No AI key is set in Netlify, so no drafts can be written.')
     else {
       for (const slot of free) {
         try {
           const post = await draftPost(settings, slot)
           if (!post) break // no photos left
           fresh.push(post)
+          if (post.readyMade) readyMade = post.readyMade
         } catch (err) {
           console.error('Drafting an Instagram post failed', err)
           report.errors.push(`Drafting: ${err.message}`)
@@ -122,6 +125,7 @@ export async function runSocial({ now = Date.now() } = {}) {
       }
     }
     report.drafted = fresh.length
+    if (readyMade) report.errors.push(`Ready-made captions were used. ${readyMade}`)
     if (fresh.length) await notify(settings, fresh)
     return report
   } finally {
@@ -136,6 +140,27 @@ const unusedPhotos = async () => (await libraryPhotos()).filter((p) => !p.usedBy
 // Al Khat's posts are only ever made from real photos; Love for Therapy's posters can also be drawn without one.
 export const canDraft = async () => account().id === 'love' || (await unusedPhotos()).length > 0
 
+// The words for a post. Al Khat's get ready-made ones when no AI answers (readyMade says why).
+async function wordsFor(settings, fields, turn) {
+  try {
+    return await writePost({ business: settings.business, ...fields })
+  } catch (err) {
+    if (account().id === 'love') throw err
+    return { ...readyPost(settings.business, turn), readyMade: err.message }
+  }
+}
+
+// The poster design for the next post, in turn. A wide photo needs a wide design; "grid" needs four photos.
+function nextDesign(recent, photos) {
+  const last = POSTER_DESIGNS.indexOf(recent.find((p) => p.design)?.design)
+  const { width, height } = jpegSize(photos[0])
+  const fits = (d) => (d === 'grid' ? photos.length >= 4 : width <= height * 1.1 || d === 'navy' || d === 'white')
+  return POSTER_DESIGNS.map((_, i) => POSTER_DESIGNS[(last + 1 + i) % POSTER_DESIGNS.length]).find(fits)
+}
+
+// How many Reels the bot has made: the design and the music take turns by it.
+const reelTurn = (posts) => posts.filter((p) => p.videoKey && p.imageSource === 'photo').length
+
 // Writes one draft for `slot`. Al Khat: a Reel from an uploaded video, or from
 // photos a poster (one photo) or a Reel (several), in turn. Returns null when there is nothing to use.
 export async function draftPost(settings, slot) {
@@ -148,28 +173,35 @@ export async function draftPost(settings, slot) {
   if (unused[0]?.videoKey) return draftFromVideo(settings, slot, unused[0], theme, recent)
   const photos = unused.filter((p) => !p.videoKey)
   const wantReel = !love && photos.length >= MIN_REEL_PHOTOS && recent.find((p) => p.imageSource === 'photo')?.mediaType !== 'video'
-  let used = photos.slice(0, wantReel ? MAX_REEL_PHOTOS : 1)
-  const bytes = await Promise.all(used.map(async (p) => Buffer.from(await images().get(p.imageKey, { type: 'arrayBuffer' }))))
-  const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photos: bytes, kind: wantReel ? 'reel' : bytes.length ? 'photo' : 'drawn' })
-  const words = { headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
+  let used = photos.slice(0, wantReel ? MAX_REEL_PHOTOS : love ? 1 : 4)
+  let bytes = await Promise.all(used.map(async (p) => Buffer.from(await images().get(p.imageKey, { type: 'arrayBuffer' }))))
+  let design = null
+  if (!love && !wantReel) {
+    design = settings.posterFrame ? nextDesign(recent, bytes) : null
+    used = used.slice(0, design === 'grid' ? 4 : 1)
+    bytes = bytes.slice(0, used.length)
+  }
+  const written = await wordsFor(settings, { theme, recentCaptions: recent.map((p) => p.caption), photos: bytes, kind: wantReel ? 'reel' : bytes.length > 1 ? 'grid' : bytes.length ? 'photo' : 'drawn' }, posts.length)
+  const words = { headline: written.headline || theme.split(':')[0], headlineAr: written.headlineAr, subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
   let picture = null
   let videoKey = null
   if (wantReel) {
     try {
-      const reel = await makeReel({ photos: bytes, ...words })
+      const reel = await makeReel({ photos: bytes, turn: reelTurn(posts), ...words })
       videoKey = await saveVideo(reel.video)
       picture = reel.cover
     } catch (err) {
       // Better a poster than no post.
       console.error('Making the Reel failed', err)
       used = used.slice(0, 1)
+      design = nextDesign(recent, bytes.slice(0, 1))
     }
   }
   if (love && (settings.posterFrame || !used.length)) {
     picture = makeLovePoster({ photo: bytes[0], headline: words.headline, subtitle: written.subtitleEn, points: used.length ? [] : written.points, palette: posts.length % PALETTES.length, business: settings.business })
   } else if (!picture && settings.posterFrame) {
     try {
-      picture = makePoster({ photo: bytes[0], ...words })
+      picture = makePoster({ photos: bytes, design, ...words })
     } catch (err) {
       // Better a post without the frame than no post.
       console.error('Making the poster frame failed', err)
@@ -188,6 +220,8 @@ export async function draftPost(settings, slot) {
     ownsImage: !!picture, // the picture was made for this post (deleted with it)
     framed: !!picture,
     photoIds: used.map((p) => p.id),
+    design,
+    readyMade: written.readyMade || null,
   })
   return saveDraft(settings, post, used)
 }
@@ -216,12 +250,12 @@ async function draftFromVideo(settings, slot, item, theme, recent) {
       await social().setJSON(`library/${item.id}`, { ...item, usedBy: 'unreadable' })
       throw new Error('One of your videos could not be read. Please upload it again as an MP4 or MOV file.')
     }
-    const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photos: stills, kind: 'video' })
-    const words = { headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
+    const written = await wordsFor(settings, { theme, recentCaptions: recent.map((p) => p.caption), photos: stills, kind: 'video' }, recent.length)
+    const words = { headline: written.headline || theme.split(':')[0], headlineAr: written.headlineAr, subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business }
     let videoKey = null
     let picture
     try {
-      const reel = await makeVideoReel({ source, still: stills[1] || stills[0], ...words })
+      const reel = await makeVideoReel({ source, still: stills[1] || stills[0], turn: reelTurn(recent), ...words })
       videoKey = await saveVideo(reel.video)
       picture = reel.cover
     } catch (err) {
@@ -232,7 +266,7 @@ async function draftFromVideo(settings, slot, item, theme, recent) {
     return await saveDraft(settings, newPost({
       slot, theme, caption: written.caption, hashtags: cleanHashtags(written.hashtags), altText: written.altText,
       mediaType: videoKey ? 'video' : 'image', videoKey, imageKey: await saveImage(picture),
-      imageSource: 'photo', fromVideo: true, ownsImage: true, framed: true, photoIds: [item.id],
+      imageSource: 'photo', fromVideo: true, ownsImage: true, framed: true, photoIds: [item.id], readyMade: written.readyMade || null,
     }), [item])
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -240,7 +274,7 @@ async function draftFromVideo(settings, slot, item, theme, recent) {
 }
 
 // A post the shop made itself (a finished poster or a Reel) that was added without a caption:
-// Gemini writes one from the picture (for a video, a frame of it).
+// the AI writes one from the picture (for a video, a frame of it).
 async function captionOwnPost(settings, post, posts) {
   const cover = Buffer.from(await images().get(post.imageKey, { type: 'arrayBuffer' }))
   const recent = posts.filter((p) => p.id !== post.id && p.caption).sort((a, b) => b.createdAt.localeCompare(a.createdAt))

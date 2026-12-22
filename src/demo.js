@@ -51,7 +51,7 @@ function seed(account) {
     account: account.id,
     settings: structuredClone(DEFAULT_SETTINGS),
     connection: love ? null : { username: 'alkhatautopolishing', connectedAt: now, refreshedAt: now },
-    gemini: true,
+    ai: true,
     library: love ? [] : [{ id: 'p1', imageKey: 'framed1', uploadedAt: now, usedBy: 'demo0' }],
     posts: (love ? [] : SAMPLES).map((s, i) => ({ id: 'demo' + i, status: 'draft', slot: slots[i], createdAt: now, updatedAt: now, mediaType: 'image', imageSource: 'photo', framed: true, altText: '', error: null, ...s })),
     status: { lastRun: now, errors: [] },
