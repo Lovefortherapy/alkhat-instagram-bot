@@ -79,6 +79,10 @@ A token is refused when it is for the other business, or for another username th
 
 Data is in the Netlify Blobs stores `bot` (Al Khat) and `bot-love` (Love for Therapy) (settings, connection, posts, photo list), `images` (JPEG pictures) and `videos` (uploaded videos and Reels made from photos). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `INSTAGRAM_API_VERSION` (default `v25.0`), `FACEBOOK_API_VERSION` (default `v26.0`), `SITE_URL` (defaults to the site's address).
 
+## Opening it like an app
+
+The page has an app name and icon (`public/manifest.webmanifest`, `public/icons`). Chrome on a computer: ⋮ → **Cast, save, and share → Install page as app**. iPhone: Share → **Add to Home Screen**. Android: ⋮ → **Add to Home screen**.
+
 ## Working on it
 
 ```
