@@ -16,7 +16,7 @@
 //     load-starter     the shop's planned posts (netlify/lib/starter.mjs) as drafts
 import { fail, json, readJson, sameOrigin } from '../lib/common.mjs'
 import { signedIn } from '../lib/auth.mjs'
-import { geminiConfigured } from '../lib/writer.mjs'
+import { aiConfigured } from '../lib/writer.mjs'
 import { connect, disconnect, getConnection } from '../lib/instagram.mjs'
 import {
   allPosts, cleanHashtags, cleanSettings, deleteVideo, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos, makeWay,
@@ -41,7 +41,7 @@ async function state() {
     accounts: ACCOUNTS.map(({ id, label }) => ({ id, label })),
     settings,
     connection: connection ? { username: connection.username, renews: connection.host !== 'facebook', connectedAt: connection.connectedAt, refreshedAt: connection.refreshedAt, expiresAt: connection.expiresAt, refreshError: connection.refreshError || null } : null,
-    gemini: geminiConfigured(),
+    ai: aiConfigured() || account().id === 'alkhat', // Al Khat also has ready-made words
     posts: posts.filter((p) => p.status !== 'skipped'),
     library,
     upcoming: upcomingSlots(settings, Date.now(), settings.ahead),
@@ -144,7 +144,7 @@ async function handle(req) {
       break
     }
     case 'make-drafts':
-      if (!geminiConfigured()) return fail(400, 'GEMINI_API_KEY is not set in Netlify, so the bot cannot write posts yet.')
+      if (!aiConfigured() && account().id === 'love') return fail(400, 'No AI key is set in Netlify, so the bot cannot write posts yet.')
       if (!(await startWorker('make-drafts'))) return fail(502, 'Could not start the bot. Please try again.')
       break
     case 'upload-photo': {

@@ -1,6 +1,6 @@
 # Instagram bot: Al Khat Auto Polishing and Love for Therapy
 
-A small web app that keeps two Instagram accounts posting: **@alkhatautopolishing** and **Love for Therapy**. The two tabs at the top of the page switch between them. It drafts posts with Google Gemini, waits for a person to approve each one, and publishes approved posts at the best times through the official Instagram API. No Instagram password is used or stored.
+A small web app that keeps two Instagram accounts posting: **@alkhatautopolishing** and **Love for Therapy**. The two tabs at the top of the page switch between them. It drafts posts with AI, waits for a person to approve each one, and publishes approved posts at the best times through the official Instagram API. No Instagram password is used or stored.
 
 ## The two accounts
 
@@ -22,8 +22,8 @@ The rest of this page describes Al Khat; Love for Therapy works the same way unl
 ## How it works
 
 1. **It drafts.** For each of the next posting times (4 by default) the bot writes a caption in English and Arabic, 10 to 18 hashtags and alt text, for a poster or a Reel. Posts rotate between care tips, service spotlights, myths and facts, showcases and booking reminders, and avoid repeating recent captions. It only uses facts from the business details under **Settings**; with no offer filled in, it never mentions prices or discounts.
-2. **Pictures.** Al Khat's posts are made only from the photos under **Photos of your work**, oldest first: a poster from one photo, or a Reel from 3 to 5 photos (`netlify/lib/reel.mjs`), in turn. An uploaded video of the work becomes a Reel in the same frame (its first 40 seconds, with the music instead of its own sound). The caption is written about what they show. New work gets the first open posting times, also when planned posts fill the next ones. With no unused photos, the bot waits. It never makes AI pictures.
-3. **The poster frame.** The picture is put in the same frame as the shop's own posters (`netlify/lib/poster.mjs`): navy header with **AL KHAT / AUTO POLISHING**, a headline and the service in English and Arabic, and a light blue footer with "Bring your car in today", **050 779 9698**, Saih Al Khor, Khor Fakkan and @alkhatautopolishing. The words come from **Settings**; the frame can be switched off there.
+2. **Pictures.** Al Khat's posts are made only from the photos under **Photos of your work**, oldest first: a poster from one photo, or a Reel from 3 to 5 photos (`netlify/lib/reel.mjs`), in turn. An uploaded video of the work becomes a Reel in the same designs (its first 40 seconds, with music instead of its own sound). The caption is written about what they show. New work gets the first open posting times, also when planned posts fill the next ones. With no unused photos, the bot waits. It never makes AI pictures.
+3. **The designs.** Pictures are put in the same designs as the shop's own nine posts, taken in turn (`netlify/lib/poster.mjs`): five for posters (navy, light, white, blue, and a grid of four photos) and three for Reels (full screen, light and navy). The words come from **Settings**; the poster designs can be switched off there. Reels get a different music track each time (`netlify/lib/music.mjs`, Mixkit).
 4. **You approve.** Drafts wait under **Waiting for your OK**. Edit the caption or hashtags, then **Approve**, or **Write a different one**. Nothing is posted without approval. A draft not approved by its time moves to the next free posting time.
 5. **It posts.** Approved posts go out at their time, pictures as feed posts and videos as Reels. **Post now** publishes at once.
 
@@ -41,7 +41,7 @@ Posting times default to **Tuesday 6:00 PM** and **Thursday 3:30 PM**, Dubai tim
 1. In Netlify: **Add new project → Import an existing project → GitHub →** this repository. The build settings come from `netlify.toml`.
 2. Under **Project configuration → Environment variables**, add:
    - `APP_PASSWORD`: the password for the bot's page (pick a long one).
-   - `GEMINI_API_KEY`: a key from [Google AI Studio](https://aistudio.google.com/apikey). It only writes the words.
+   - One of these, for the words only (tried in this order): `GROQ_API_KEY` ([Groq](https://console.groq.com/keys), free plan), `ANTHROPIC_API_KEY` (Claude; Netlify's AI Gateway sets it by itself and charges Netlify credits), `GEMINI_API_KEY` ([Google AI Studio](https://aistudio.google.com/apikey)). When none answers, Al Khat's posts get ready-made captions (`netlify/lib/ready.mjs`).
    - Optional, for "posts are waiting" emails: `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified in [Resend](https://resend.com)). Then fill in the email under Settings on the page.
 3. Deploy, open the site, sign in with `APP_PASSWORD`, and fill in the phone number, services and any current offer under **Settings**.
 4. Connect Instagram (below). The bot writes its first drafts within 15 minutes, or press **Write drafts now**.
@@ -89,7 +89,7 @@ The page has an app name and icon (`public/manifest.webmanifest`, `public/icons`
 
 ```
 npm install
-npm test               # runs the bot end to end with Blobs, Gemini and Instagram replaced by stand-ins
+npm test               # runs the bot end to end with Blobs, the AI and Instagram replaced by stand-ins
 npm run build:preview  # then open public/index.html in a browser: a preview with sample posts and your planned posts
 ```
 

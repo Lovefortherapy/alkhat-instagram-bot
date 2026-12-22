@@ -1,4 +1,4 @@
-// Instagram marketing bot: drafts Instagram posts for a business with Gemini, waits for a person
+// Instagram marketing bot: drafts Instagram posts for a business with AI, waits for a person
 // to approve each one on the page, then publishes it at the next posting time through the
 // official Instagram API (Instagram Login). No Instagram password is ever asked for or stored.
 //

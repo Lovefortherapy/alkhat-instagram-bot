@@ -67,12 +67,12 @@ export const ACCOUNTS = [
     ui: {
       starter: 'Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.',
       photosTitle: 'Photos and videos of your work',
-      photos: 'Upload photos and videos of cars you worked on. Each video becomes a Reel (its first 40 seconds, with music instead of its own sound). Photos become a poster (one photo) or a Reel (3 to 5 photos), in turn. The bot adds your name, phone number and location, and writes the caption. Upload photos of the same car together, so they land in the same Reel.',
+      photos: 'Upload photos and videos of cars you worked on. Each video becomes a Reel (its first 40 seconds, in your own design, with a different music track each time instead of its own sound). Photos become a poster (one photo) or a Reel (3 to 5 photos), in turn. The bot adds your name, phone number and location, and writes the caption. Upload photos of the same car together, so they land in the same Reel.',
       noPhotos: 'Nothing here yet. The bot waits for your photos and videos before it makes new posts.',
       upload: '＋ Upload photos or videos',
       clips: true,
       tags: '#AlKhatAutoPolishing #KhorFakkan',
-      frame: 'Put my photos in the Al Khat poster frame',
+      frame: 'Put my photos in the Al Khat poster designs',
     },
   },
   {
