@@ -2,6 +2,7 @@
 import { register } from 'node:module'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 register('./mocks/loader.mjs', import.meta.url)
 process.env.URL = 'https://bot.test'
@@ -50,13 +51,17 @@ test('sign-in is needed', async () => {
 
 test('drafts, approval and publishing', async () => {
   let s = await call()
-  await call({ action: 'upload-photo', data: Buffer.from([0xff, 0xd8, 0xff, 9]).toString('base64') })
-
   const now = Date.parse('2026-12-19T18:00:00Z')
-  assert.equal((await runSocial({ now })).drafted, 4)
+  assert.equal((await runSocial({ now })).drafted, 0) // no photos: nothing is made up
+  const data = readFileSync(new URL('./mocks/photo.jpg', import.meta.url)).toString('base64')
+  for (let i = 0; i < 6; i++) await call({ action: 'upload-photo', data })
+
+  assert.equal((await runSocial({ now })).drafted, 2)
   s = await call()
-  assert.deepEqual(s.posts.map((p) => p.slot), ['2026-12-22T14:00:00.000Z', '2026-12-24T11:30:00.000Z', '2026-12-29T14:00:00.000Z', '2026-12-31T11:30:00.000Z'])
-  assert.equal(s.posts[0].imageSource, 'photo') // the uploaded photo is used first
+  assert.deepEqual(s.posts.map((p) => p.slot), ['2026-12-22T14:00:00.000Z', '2026-12-24T11:30:00.000Z'])
+  assert.deepEqual(s.posts.map((p) => [p.mediaType, p.photoIds.length]), [['video', 5], ['image', 1]]) // a Reel, then a poster
+  assert.ok(s.posts.every((p) => p.imageSource === 'photo'))
+  assert.ok(s.library.every((p) => p.usedBy))
   assert.deepEqual(s.posts[0].hashtags, ['#carcare', '#Dubai']) // spaces removed from hashtags
 
   // Drafts are never published.
