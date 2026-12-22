@@ -9,8 +9,10 @@ import { LOVE_SCHEMA, LOVE_THEMES, loveSystem } from './love-writer.mjs'
 const WRITER_MODEL = () => process.env.SOCIAL_WRITER_MODEL || 'gemini-3.5-flash-lite'
 const CALL_TIMEOUT_MS = 90000
 
-export const geminiConfigured = () => !!process.env.GEMINI_API_KEY
-const client = () => new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+// Trimmed: with a blank key the library sends none, and Google only says "Permission denied on the service".
+const apiKey = () => (process.env.GEMINI_API_KEY || '').trim()
+export const geminiConfigured = () => !!apiKey()
+const client = () => new GoogleGenAI({ apiKey: apiKey() })
 
 // Kinds of post, taken in turn (the one used longest ago comes next).
 export const THEMES = [
@@ -83,7 +85,7 @@ export function geminiError(err) {
     const body = JSON.parse(err.body)
     reason = (Array.isArray(body) ? body[0] : body).error.message
   } catch {}
-  const help = err.status === 403 || /API key/i.test(reason) ? ' Check the key at aistudio.google.com/api-keys (GEMINI_API_KEY in Netlify).'
+  const help = err.status === 403 || /API key/i.test(reason) ? ` The bot is using the key that ends in ${apiKey().slice(-4)}. Check that key, and whether its project needs billing, at aistudio.google.com/api-keys.`
     : err.status === 429 ? ' The free limit is used up for now; the bot tries again later.' : ''
   return new Error(`Google Gemini refused the request (${err.status}). ${reason ? `Google says: "${String(reason).slice(0, 400)}"` : 'Google gave no reason.'}${help}`)
 }
