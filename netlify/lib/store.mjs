@@ -2,10 +2,11 @@
 // to approve each one on the page, then publishes it at the next posting time through the
 // official Instagram API (Instagram Login). No Instagram password is ever asked for or stored.
 //
-// Store "bot":
+// Each Instagram account has its own store: "bot" for Al Khat, "bot-love" for Love for Therapy
+// (ACCOUNTS in defaults.mjs; account.mjs says which one is being worked on). In it:
 //   settings            business details, posting times, time zone, notification email (see DEFAULT_SETTINGS)
 //   connection          { token, userId, username, connectedAt, refreshedAt, expiresAt }  (the Instagram access token)
-//   internal-secret     random value the scheduled function shows the background worker
+//   internal-secret     random value the scheduled function shows the background worker (store "bot" only)
 //   worker-lock         { at } while the worker runs
 //   posts/<id>          one post (see newPost)
 //   library/<id>        { id, imageKey, uploadedAt, usedBy }  a photo uploaded on the page
@@ -15,10 +16,11 @@ import { randomBytes } from 'node:crypto'
 import { listJSON, newId, store } from './common.mjs'
 import { isTime, nextSlots, validZone } from './time.mjs'
 import { DEFAULT_SETTINGS } from './defaults.mjs'
+import { account } from './account.mjs'
 
 export { DEFAULT_SETTINGS }
 
-export const social = () => store('bot')
+export const social = () => store(account().store)
 export const images = () => store('images')
 // Store "videos": an uploaded video in parts: "meta/<key>" { size, parts, type, complete }, "<key>/<n>" the bytes.
 // Served (with byte ranges) by netlify/edge-functions/video.js at /api/video/<key>.
@@ -34,7 +36,8 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function getSettings() {
   const saved = (await social().get('settings', { type: 'json' })) || {}
-  return { ...DEFAULT_SETTINGS, ...saved, business: { ...DEFAULT_SETTINGS.business, ...(saved.business || {}) } }
+  const { defaults } = account()
+  return { ...defaults, ...saved, business: { ...defaults.business, ...(saved.business || {}) } }
 }
 
 // Checks settings sent from the page. Returns { settings } or { error }.
@@ -52,9 +55,9 @@ export function cleanSettings(input) {
     .filter((s) => Number.isInteger(s.day) && s.day >= 0 && s.day <= 6 && isTime(s.time))
     .slice(0, 14)
   if (!slots.length) return { error: 'Please keep at least one posting time.' }
-  const timezone = text(input?.timezone, 60) || DEFAULT_SETTINGS.timezone
+  const timezone = text(input?.timezone, 60) || account().defaults.timezone
   if (!validZone(timezone)) return { error: 'That time zone is not known. Example: Asia/Dubai' }
-  const ahead = Math.min(8, Math.max(1, Math.round(Number(input?.ahead) || DEFAULT_SETTINGS.ahead)))
+  const ahead = Math.min(8, Math.max(1, Math.round(Number(input?.ahead) || account().defaults.ahead)))
   const notifyEmail = text(input?.notifyEmail, 200)
   if (notifyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail)) return { error: 'That email address does not look right.' }
   const posterFrame = input?.posterFrame !== false
@@ -80,7 +83,7 @@ export function newPost(fields) {
     altText: '',
     imageKey: '',
     mediaType: 'image', // 'image', or 'video' for a Reel
-    imageSource: 'ai', // 'ai' (made by Gemini), 'photo' (from the photo library) or 'own' (a finished post the shop added)
+    imageSource: 'ai', // 'ai' (made by Gemini), 'drawn' (a Love for Therapy poster), 'photo' (from the photo library) or 'own' (a finished post the shop added)
     // mediaPath: a file in public/ (the shop's planned posts); videoKey: an uploaded video (store "videos")
     createdAt: new Date().toISOString(),
     approvedAt: null,
@@ -150,7 +153,7 @@ export const libraryPhotos = async () => (await listJSON(social(), 'library/')).
 /* ---------- the background worker ---------- */
 
 export async function internalSecret() {
-  const s = social()
+  const s = store('bot') // one worker for all accounts
   const existing = await s.get('internal-secret')
   if (existing) return existing
   await s.set('internal-secret', randomBytes(24).toString('hex'), { onlyIfNew: true })

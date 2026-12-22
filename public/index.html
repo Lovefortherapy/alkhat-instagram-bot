@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#121826">
-<title>Instagram bot | Alkhat Auto Polishing</title>
+<title>Instagram bot</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="demo-banner hidden" id="demoBanner">Sample preview. Nothing here is posted to Instagram.</div>
 <div class="topbar"><nav class="nav" aria-label="Instagram bot">
-  <a class="brand" href="/">📸 Instagram bot<em id="brandName">Alkhat Auto Polishing</em></a>
+  <a class="brand" href="/">📸 Instagram bot<em id="brandName"></em></a>
   <button class="btn secondary small hidden" id="signOutBtn" type="button">Sign out</button>
 </nav></div>
 
@@ -27,6 +27,7 @@
   </section>
 
   <div id="page" class="hidden">
+  <div class="tabs" id="accountTabs" role="group" aria-label="Instagram account"></div>
   <section class="card">
     <h2>Instagram bot</h2>
     <p class="sub">The bot writes a post for each posting time. Nothing goes on Instagram until you approve it.</p>
@@ -35,7 +36,7 @@
 
   <section class="card hidden" id="starterCard">
     <h2>Your planned posts</h2>
-    <p class="sub">Your 4 Reels (polishing, Christmas, mirror finish, interior) and 5 posters, with captions in English and Arabic. They go in the queue as drafts for the next Tuesday and Thursday posting times, with the Christmas Reel on the last one before Christmas. Nothing is posted until you approve each one.</p>
+    <p class="sub" id="starterText"></p>
     <div id="starterBody"></div>
   </section>
 
@@ -60,7 +61,7 @@
       <label class="lbl" for="ownCaption">Caption (optional)</label>
       <textarea class="field" id="ownCaption" rows="4"></textarea>
       <label class="lbl" for="ownTags">Hashtags (optional)</label>
-      <input class="field" id="ownTags" placeholder="#AlKhatAutoPolishing #KhorFakkan">
+      <input class="field" id="ownTags">
       <label class="lbl" for="ownTime">When</label>
       <select class="field" id="ownTime"></select>
       <div class="row-left"><button class="btn" type="submit">Add to the queue</button><span class="meta" id="ownStatus" role="status"></span></div>
@@ -68,8 +69,8 @@
   </section>
 
   <section class="card">
-    <h2>Photos of your work</h2>
-    <p class="sub">Real photos get more bookings than AI pictures. Upload photos of cars you worked on: the bot writes a post about each and puts it in the poster frame.</p>
+    <h2 id="photosTitle">Photos</h2>
+    <p class="sub" id="photosText"></p>
     <label class="btn small upload">＋ Upload photos<input id="photoInput" type="file" accept="image/*" multiple></label>
     <span class="meta" id="uploadStatus" role="status"></span>
     <div id="libraryBody"></div>

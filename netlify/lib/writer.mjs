@@ -7,6 +7,8 @@
 // claim the car in the picture is a customer's car.
 import { GoogleGenAI } from '@google/genai'
 import { toJpeg } from './jpeg.mjs'
+import { account } from './account.mjs'
+import { LOVE_SCHEMA, LOVE_THEMES, loveSystem } from './love-writer.mjs'
 
 const WRITER_MODEL = () => process.env.SOCIAL_WRITER_MODEL || 'gemini-3.5-flash-lite'
 const IMAGE_MODEL = () => process.env.SOCIAL_IMAGE_MODEL || 'gemini-3.1-flash-image'
@@ -30,7 +32,7 @@ export function nextTheme(recent) {
   const lastUsed = new Map()
   recent.forEach((p, i) => { if (p.theme && !lastUsed.has(p.theme)) lastUsed.set(p.theme, i) })
   // recent is newest first: an unused theme comes first, then the one with the largest index.
-  return [...THEMES].sort((a, b) => (lastUsed.get(b) ?? 1e9) - (lastUsed.get(a) ?? 1e9))[0]
+  return [...(account().id === 'love' ? LOVE_THEMES : THEMES)].sort((a, b) => (lastUsed.get(b) ?? 1e9) - (lastUsed.get(a) ?? 1e9))[0]
 }
 
 const SCHEMA = {
@@ -82,14 +84,15 @@ const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 // Returns { caption, hashtags, altText, imagePrompt, headline, subtitleEn, subtitleAr }.
 export async function writePost({ business, theme, recentCaptions, photo, kind }) {
+  const love = account().id === 'love'
   const recent = recentCaptions.slice(0, 8).map((c, i) => `${i + 1}. ${c.slice(0, 300).replace(/\s+/g, ' ')}`).join('\n') || '(none yet)'
   const prompt = `Post type: ${theme}\n\nRecent captions (do not repeat their ideas, hooks or wording):\n${recent}`
   const input = photo ? [{ type: 'text', text: prompt }, { type: 'image', data: photo.toString('base64'), mime_type: 'image/jpeg' }] : prompt
   const interaction = await client().interactions.create({
     model: WRITER_MODEL(),
-    system_instruction: system(business, kind || (photo ? 'photo' : 'ai')),
+    system_instruction: (love ? loveSystem : system)(business, kind || (photo ? 'photo' : 'ai')),
     input,
-    response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
+    response_format: { type: 'text', mime_type: 'application/json', schema: love ? LOVE_SCHEMA : SCHEMA },
     store: false,
   }, { timeout: CALL_TIMEOUT_MS })
   const data = JSON.parse(interaction.output_text || '{}')
@@ -99,8 +102,9 @@ export async function writePost({ business, theme, recentCaptions, photo, kind }
     hashtags: Array.isArray(data.hashtags) ? data.hashtags : [],
     altText: typeof data.alt_text === 'string' ? data.alt_text.trim().slice(0, 300) : '',
     imagePrompt: str(data.image_prompt, 1500),
-    headline: str(data.headline, 40),
-    subtitleEn: str(data.subtitle_en, 40),
+    headline: str(data.headline, love ? 90 : 40),
+    subtitleEn: str(data.subtitle_en, love ? 110 : 40),
+    points: (Array.isArray(data.points) ? data.points : []).map((p) => str(p, 80)).filter(Boolean).slice(0, 4),
     subtitleAr: str(data.subtitle_ar, 40),
   }
 }

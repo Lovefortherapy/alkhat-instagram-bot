@@ -3,6 +3,7 @@
 // Server: netlify/functions/api.mjs. `npm run build:preview` and open the file locally for a preview with sample posts.
 import { demoApi } from './demo.js'
 import { DAY_NAMES, slotLabel } from '../netlify/lib/time.mjs'
+import { ACCOUNTS } from '../netlify/lib/defaults.mjs'
 
 const $ = (id) => document.getElementById(id)
 const local = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -35,11 +36,55 @@ const imageUrl = (key) => (DEMO ? demoApi.imageUrl(key) : `/api/image/${key}`)
 let data = null
 let polling = null
 
-const request = (body) => api('/api/bot', { method: 'POST', body })
+/* ---------- which Instagram account ---------- */
+
+const remembered = () => { try { return localStorage.getItem('account') } catch { return null } }
+const known = (id) => ACCOUNTS.find((a) => a.id === id)
+let current = known(new URLSearchParams(location.search).get('account')) || known(remembered()) || ACCOUNTS[0]
+const botPath = () => `/api/bot?account=${current.id}`
+
+const request = (body, path = botPath()) => api(path, { method: 'POST', body })
+
+// Shows `next`, unless the person has switched to the other account while it was loading.
+function show(next) {
+  if (next.account !== current.id) return
+  data = next
+  render()
+}
 
 async function load() {
-  data = await api('/api/bot')
-  render()
+  show(await api(botPath()))
+}
+
+function renderTabs() {
+  const box = $('accountTabs')
+  box.innerHTML = ''
+  ACCOUNTS.forEach((a) => {
+    const tab = el('button', { className: 'tab' + (a === current ? ' on' : ''), type: 'button', textContent: a.label, ariaPressed: String(a === current) })
+    tab.onclick = () => switchTo(a, tab)
+    box.append(tab)
+  })
+}
+
+async function switchTo(next, tab) {
+  if (next === current || switchTo.busy) return
+  switchTo.busy = true
+  tab.disabled = true
+  try {
+    const fresh = await api(`/api/bot?account=${next.id}`)
+    clearInterval(polling)
+    current = next
+    try { localStorage.setItem('account', next.id) } catch {}
+    $('ownForm').reset()
+    $('ownStatus').textContent = $('uploadStatus').textContent = ''
+    show(fresh)
+  } catch (err) {
+    if (err?.status === 401) return showLogin('Please sign in again.')
+    flash(err?.message || 'Something went wrong.', true)
+  } finally {
+    switchTo.busy = false
+    if (tab.isConnected) tab.disabled = false
+  }
 }
 
 // After starting the bot, look again every 10 seconds for up to 4 minutes.
@@ -56,12 +101,11 @@ function watch(until) {
   }, 10000)
 }
 
-async function act(button, body, { status, after } = {}) {
+async function act(button, body, { status, after, path } = {}) {
   const old = button?.textContent
   if (button) { button.disabled = true; button.textContent = 'Working…' }
   try {
-    data = await request(body)
-    render()
+    show(await request(body, path))
     if (status) flash(status)
     after?.()
   } catch (err) {
@@ -177,6 +221,7 @@ function postCard(post) {
 const sourceLabel = (post) => ({
   own: post.mediaType === 'video' ? '🎬 Your Reel' : '🖼️ Your post',
   photo: post.framed ? '📷 Your photo, in the poster frame' : '📷 Your photo',
+  drawn: '🎨 Poster drawn by the bot',
   ai: post.framed ? '✨ AI picture, in the poster frame' : '✨ AI picture',
 })[post.imageSource] || ''
 
@@ -221,7 +266,7 @@ function renderPosts() {
 function renderLibrary() {
   const box = $('libraryBody')
   box.innerHTML = ''
-  if (!data.library.length) box.append(el('p', { className: 'empty', textContent: 'No photos yet. Upload photos of cars you polished: the bot uses an unused photo for each new post, and only makes an AI picture when none are left.' }))
+  if (!data.library.length) box.append(el('p', { className: 'empty', textContent: current.ui.noPhotos }))
   const grid = el('div', { className: 'lib-grid' })
   data.library.forEach((photo) => {
     const del = el('button', { className: 'lib-del', type: 'button', textContent: '✕', title: 'Delete photo', ariaLabel: 'Delete photo' })
@@ -252,11 +297,12 @@ async function toInstagramJpeg(file) {
 
 $('photoInput').onchange = async (e) => {
   const files = [...e.target.files]
+  const path = botPath() // stays with this account if the person switches meanwhile
   e.target.value = ''
   for (const [i, file] of files.entries()) {
     $('uploadStatus').textContent = `Uploading ${i + 1} of ${files.length}…`
     try {
-      await act(null, { action: 'upload-photo', data: await toInstagramJpeg(file) })
+      await act(null, { action: 'upload-photo', data: await toInstagramJpeg(file) }, { path })
     } catch {
       flash(`Could not read ${file.name}. Please use a JPEG, PNG or HEIC photo.`, true)
     }
@@ -305,7 +351,7 @@ function renderSettings() {
     el('label', { className: 'lbl', textContent: 'Posting times' }), slotBox, add,
     el('label', { className: 'lbl', textContent: 'Time zone' }), tz,
     el('label', { className: 'lbl', textContent: 'How many upcoming posts to keep ready' }), ahead,
-    el('label', { className: 'check' }, frame, ' Put the bot\'s pictures and my photos in the Al Khat poster frame'),
+    el('label', { className: 'check' }, frame, ' ' + current.ui.frame),
     el('label', { className: 'lbl', textContent: 'Email me when new drafts are ready (optional)' }), email,
     el('div', { className: 'row-left' }, save))
   form.onsubmit = (e) => {
@@ -335,6 +381,7 @@ function renderSettings() {
 
 function renderStarter() {
   const box = $('starterCard')
+  $('starterText').textContent = current.ui.starter
   const { total, loaded } = data.starter
   box.classList.toggle('hidden', loaded >= total)
   if (loaded >= total) return
@@ -386,6 +433,7 @@ $('ownForm').onsubmit = async (e) => {
   const status = $('ownStatus')
   if (!file) return (status.textContent = 'Choose a picture or a video first.')
   const button = $('ownForm').querySelector('button[type=submit]')
+  const path = botPath() // stays with this account if the person switches meanwhile
   button.disabled = true
   try {
     const video = file.type.startsWith('video/')
@@ -394,7 +442,7 @@ $('ownForm').onsubmit = async (e) => {
       status.textContent = 'Reading the video…'
       body.picture = await videoFrame(file)
       if (!DEMO) {
-        const { key, partBytes } = await request({ action: 'video-start', size: file.size, type: file.type || 'video/mp4' })
+        const { key, partBytes } = await request({ action: 'video-start', size: file.size, type: file.type || 'video/mp4' }, path)
         const parts = Math.ceil(file.size / partBytes)
         for (let i = 0; i < parts; i++) {
           status.textContent = `Uploading the video… ${Math.round((i / parts) * 100)}%`
@@ -408,8 +456,7 @@ $('ownForm').onsubmit = async (e) => {
       body.picture = await toInstagramJpeg(file)
     }
     status.textContent = 'Adding it to the queue…'
-    data = await request(body)
-    render()
+    show(await request(body, path))
     $('ownForm').reset()
     status.textContent = body.caption.trim() ? 'Added as a draft. Approve it when you are happy.' : 'Added as a draft. The bot is writing a caption for it; reload in a minute.'
     if (!body.caption.trim()) watch((d) => !d.posts.some((p) => p.needsCaption))
@@ -422,6 +469,10 @@ $('ownForm').onsubmit = async (e) => {
 }
 
 function render() {
+  renderTabs()
+  $('photosTitle').textContent = current.ui.photosTitle
+  $('photosText').textContent = current.ui.photos
+  $('ownTags').placeholder = current.ui.tags
   renderTop()
   renderStarter()
   renderOwnForm()

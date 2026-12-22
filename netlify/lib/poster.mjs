@@ -26,8 +26,10 @@ function fontDir() {
   return dir
 }
 
+export const fontPath = (file) => join(fontDir(), file)
+
 let fonts = null
-const fontFiles = () => (fonts ||= FONT_FILES.map((f) => join(fontDir(), f)))
+const fontFiles = () => (fonts ||= FONT_FILES.map(fontPath))
 const renderOptions = () => ({ font: { fontFiles: fontFiles(), loadSystemFonts: false, defaultFontFamily: 'AK Barlow SemiBold' } })
 
 // Width of a line of text in pixels.
@@ -37,7 +39,7 @@ function measure(text, family, size) {
   return new Resvg(svg, renderOptions()).getBBox()?.width || 0
 }
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 
 // The largest font size up to `max` at which `text` fits `width`.
 function fit(text, family, width, max) {

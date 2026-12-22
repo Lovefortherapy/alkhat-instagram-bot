@@ -1,4 +1,5 @@
 // The bot's page (public/index.html). Signed in with the app password (netlify/lib/auth.mjs).
+// Every request names an Instagram account (ACCOUNTS in netlify/lib/defaults.mjs): ?account=<id>; without it, Al Khat.
 //   GET  /api/bot             settings, Instagram connection, posts, photo library, next posting times
 //   POST /api/bot             { action, ... }:
 //     save-settings { settings }       connect { token }        disconnect
@@ -21,7 +22,9 @@ import {
   MAX_VIDEO_BYTES, newImageKey, newPost, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
 } from '../lib/store.mjs'
 import { nextSlots } from '../lib/time.mjs'
-import { STARTER } from '../lib/starter.mjs'
+import { STARTERS } from '../lib/starter.mjs'
+import { ACCOUNTS } from '../lib/defaults.mjs'
+import { account, isAccount, withAccount } from '../lib/account.mjs'
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 const MAX_LIBRARY = 200
@@ -30,7 +33,10 @@ async function state() {
   const [settings, connection, posts, library, status] = await Promise.all([
     getSettings(), getConnection(), allPosts(), libraryPhotos(), social().get('status', { type: 'json' }),
   ])
+  const STARTER = STARTERS[account().id]
   return {
+    account: account().id,
+    accounts: ACCOUNTS.map(({ id, label }) => ({ id, label })),
     settings,
     connection: connection ? { username: connection.username, connectedAt: connection.connectedAt, refreshedAt: connection.refreshedAt, expiresAt: connection.expiresAt, refreshError: connection.refreshError || null } : null,
     gemini: geminiConfigured(),
@@ -63,6 +69,12 @@ function applyEdits(post, body) {
 }
 
 export default async (req) => {
+  const id = new URL(req.url).searchParams.get('account') || ACCOUNTS[0].id
+  if (!isAccount(id)) return fail(404, 'Unknown Instagram account')
+  return withAccount(id, () => handle(req))
+}
+
+async function handle(req) {
   if (!(await signedIn(req))) return fail(401, 'Please sign in.')
   if (!sameOrigin(req)) return fail(403, 'Wrong origin')
 
@@ -209,6 +221,7 @@ async function claimSlot(settings, posts, wanted) {
 
 // Adds the shop's planned posts as drafts for the next posting times (each only once).
 async function loadStarter(settings) {
+  const STARTER = STARTERS[account().id]
   const zone = settings.timezone
   const localDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(iso))
   const loaded = new Set((await allPosts()).map((p) => p.starterId).filter(Boolean))

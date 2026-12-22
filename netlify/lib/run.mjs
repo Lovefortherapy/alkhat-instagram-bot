@@ -7,6 +7,8 @@
 //      notification address that posts are waiting for approval
 import { getConnection, publishMedia, refreshIfDue } from './instagram.mjs'
 import { makePoster } from './poster.mjs'
+import { makeLovePoster, PALETTES } from './love-poster.mjs'
+import { account } from './account.mjs'
 import {
   allPosts, cleanHashtags, firstFreeSlot, freeSlots, fullCaption, getSettings, holdsSlot, images, libraryPhotos,
   mediaUrl, newPost, saveImage, savePost, siteUrl, social,
@@ -124,9 +126,13 @@ export async function draftPost(settings, slot) {
   const photo = (await libraryPhotos()).filter((p) => !p.usedBy).sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))[0]
   const photoBytes = photo ? Buffer.from(await images().get(photo.imageKey, { type: 'arrayBuffer' })) : null
   const written = await writePost({ business: settings.business, theme, recentCaptions: recent.map((p) => p.caption), photo: photoBytes })
-  const picture = photoBytes || (await makeImage(written.imagePrompt || theme))
+  const love = account().id === 'love'
+  // Love for Therapy's posters are drawn, so they need no AI picture.
+  const picture = photoBytes || (love ? null : await makeImage(written.imagePrompt || theme))
   let framed = null
-  if (settings.posterFrame) {
+  if (love && (settings.posterFrame || !photo)) {
+    framed = makeLovePoster({ photo: picture, headline: written.headline || theme.split(':')[0], subtitle: written.subtitleEn, points: photo ? [] : written.points, palette: posts.length % PALETTES.length, business: settings.business })
+  } else if (settings.posterFrame) {
     try {
       framed = makePoster({ photo: picture, headline: written.headline || theme.split(':')[0], subtitleEn: written.subtitleEn, subtitleAr: written.subtitleAr, business: settings.business })
     } catch (err) {
@@ -142,7 +148,7 @@ export async function draftPost(settings, slot) {
     hashtags: cleanHashtags(written.hashtags),
     altText: written.altText,
     imageKey,
-    imageSource: photo ? 'photo' : 'ai',
+    imageSource: photo ? 'photo' : love ? 'drawn' : 'ai',
     ownsImage: !photo || !!framed, // the picture was made for this post (deleted with it)
     framed: !!framed,
     photoId: photo?.id || null,
@@ -168,12 +174,12 @@ async function captionOwnPost(settings, post, posts) {
 
 async function notify(settings, fresh) {
   if (!settings.notifyEmail) return
-  const link = `${siteUrl()}/`
+  const link = `${siteUrl()}/?account=${account().id}`
   const n = fresh.length
   const times = fresh.map((p) => `- ${slotLabel(p.slot, settings.timezone)}`).join('\n')
   const text = `${n} new Instagram ${n === 1 ? 'post is' : 'posts are'} ready for ${settings.business.name}.\n\nPlanned for:\n${times}\n\nNothing is posted until you approve it. Review them here: ${link}`
   const html = `<p>${n} new Instagram ${n === 1 ? 'post is' : 'posts are'} ready for <b>${escape(settings.business.name)}</b>.</p><p>Planned for:<br>${fresh.map((p) => escape(slotLabel(p.slot, settings.timezone))).join('<br>')}</p><p>Nothing is posted until you approve it.</p><p><a href="${link}">Review and approve</a></p>`
-  await sendEmail({ to: settings.notifyEmail, subject: `${n} Instagram ${n === 1 ? 'post' : 'posts'} waiting for your OK`, text, html, key: `social-${fresh.map((p) => p.id).join('-')}`.slice(0, 200) })
+  await sendEmail({ to: settings.notifyEmail, subject: `${settings.business.name}: ${n} Instagram ${n === 1 ? 'post' : 'posts'} waiting for your OK`, text, html, key: `social-${fresh.map((p) => p.id).join('-')}`.slice(0, 200) })
 }
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
