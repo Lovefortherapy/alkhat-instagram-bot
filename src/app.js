@@ -372,7 +372,7 @@ function renderSettings() {
   if (data.connection) {
     const off = el('button', { className: 'btn secondary small', type: 'button', textContent: 'Disconnect Instagram' })
     off.onclick = () => { if (confirmInline(off, 'Disconnect? Approved posts wait until you connect again.')) act(off, { action: 'disconnect' }, { status: 'Disconnected.' }) }
-    conn.append(el('p', {}, 'Connected as ', el('b', { textContent: '@' + data.connection.username }), `, since ${new Date(data.connection.connectedAt).toLocaleDateString()}. The bot renews the access token every week.`), off)
+    conn.append(el('p', {}, 'Connected as ', el('b', { textContent: '@' + data.connection.username }), `, since ${new Date(data.connection.connectedAt).toLocaleDateString()}.${data.connection.renews === false ? '' : ' The bot renews the access token every week.'}`), off)
   } else {
     const token = el('input', { className: 'field', type: 'password', autocomplete: 'off', placeholder: 'Paste the Instagram access token' })
     const go = el('button', { className: 'btn small', type: 'button', textContent: 'Connect' })

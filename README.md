@@ -50,11 +50,15 @@ Posting times default to **Tuesday 6:00 PM** and **Thursday 3:30 PM**, Dubai tim
 No Instagram password is used or stored. The account owner makes an access token with Meta's official tools:
 
 1. In the Instagram app: **Settings → Account type and tools → Switch to professional account** (Business), if it is not one already.
-2. On [developers.facebook.com](https://developers.facebook.com/apps) (log in with Facebook): **Create app** → use case **Manage messaging & content on Instagram** → finish creating it.
-3. In the app: **Instagram → API setup with Instagram login → Generate access tokens → Add account**, log in to Instagram on Instagram's own page and allow access, then press **Generate token** and copy it.
-4. On the bot's page, choose the account's tab → **Settings → Instagram connection**, paste the token and press **Connect**. One Meta app covers both accounts: repeat steps 3 and 4 for the other one.
+2. On [developers.facebook.com](https://developers.facebook.com/apps) (log in with Facebook): **Create app** → use case **Manage messaging & content on Instagram**, connected to a business portfolio.
+3. In the app: **Use cases → Customize → API setup with Unified login → Create new configuration**, keep the defaults (they include `instagram_basic` and `instagram_content_publish`), then **Use this configuration**.
+4. **Roles → Add people → Instagram Tester**: add both Instagram accounts. Accept each invite on instagram.com under **Tester invites**.
+5. Under **Generate access tokens**, press **Generate token** for each account. It is shown only once.
+6. On the bot's page, choose the account's tab → **Settings → Instagram connection**, paste its token and press **Connect**.
 
-The token lasts 60 days; the bot renews it every week by itself. If renewing ever fails (for example after a password change), the page says so: make a new token and connect again.
+Webhooks and App Review are not needed for your own accounts. These tokens do not expire. Tokens from older apps (**API setup with Instagram login**) work too; they last 60 days and the bot renews them every week. If a token stops working, make a new one and connect again.
+
+A token is refused when it is for the other business, or for another username than the one under **Settings**.
 
 ## How it runs
 
@@ -73,7 +77,7 @@ The token lasts 60 days; the bot renews it every week by itself. If renewing eve
 | `netlify/lib/instagram.mjs` | the Instagram API |
 | `public/index.html`, `src/app.js` | the page |
 
-Data is in the Netlify Blobs stores `bot` (Al Khat) and `bot-love` (Love for Therapy) (settings, connection, posts, photo list), `images` (JPEG pictures) and `videos` (uploaded videos and Reels made from photos). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `INSTAGRAM_API_VERSION` (default `v25.0`), `SITE_URL` (defaults to the site's address).
+Data is in the Netlify Blobs stores `bot` (Al Khat) and `bot-love` (Love for Therapy) (settings, connection, posts, photo list), `images` (JPEG pictures) and `videos` (uploaded videos and Reels made from photos). Optional environment variables: `SOCIAL_WRITER_MODEL` (default `gemini-3.5-flash-lite`), `INSTAGRAM_API_VERSION` (default `v25.0`), `FACEBOOK_API_VERSION` (default `v26.0`), `SITE_URL` (defaults to the site's address).
 
 ## Working on it
 
