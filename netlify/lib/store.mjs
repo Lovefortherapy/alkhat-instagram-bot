@@ -6,6 +6,7 @@
 // (ACCOUNTS in defaults.mjs; account.mjs says which one is being worked on). In it:
 //   settings            business details, posting times, time zone, notification email (see DEFAULT_SETTINGS)
 //   connection          { token, userId, username, connectedAt, refreshedAt, expiresAt }  (the Instagram access token)
+//   site                { url } the site's public address, as last used (store "bot" only)
 //   internal-secret     random value the scheduled function shows the background worker (store "bot" only)
 //   worker-lock         { at } while the worker runs
 //   posts/<id>          one post (see newPost)
@@ -206,27 +207,45 @@ export async function internalSecret() {
 }
 
 // The public address of a post's picture or video, for Instagram to download.
-export function mediaUrl(post) {
-  if (post.mediaPath) return siteUrl() + post.mediaPath
-  return post.mediaType === 'video' ? `${siteUrl()}/api/video/${post.videoKey}` : `${siteUrl()}/api/image/${post.imageKey}`
+export async function mediaUrl(post) {
+  const site = await siteUrl()
+  if (post.mediaPath) return site + post.mediaPath
+  return post.mediaType === 'video' ? `${site}/api/video/${post.videoKey}` : `${site}/api/image/${post.imageKey}`
 }
 
-export const siteUrl = () => (process.env.SITE_URL || process.env.URL || '').replace(/\/+$/, '')
+// The addresses this site may have, the likeliest first. Netlify's URL variable is fixed when a version
+// is built, so after the site is renamed it is wrong until the next build. That is why the address the
+// page was last opened at is remembered.
+async function siteUrls() {
+  const remembered = (await store('bot').get('site', { type: 'json' }))?.url
+  return [...new Set([process.env.SITE_URL, remembered, process.env.URL].filter(Boolean).map((u) => u.replace(/\/+$/, '')))]
+}
+export const siteUrl = async () => (await siteUrls())[0] || ''
+
+// Remembers the site's address. Previews and single versions ("name--site.netlify.app") do not count.
+export async function rememberSite(address) {
+  const { origin, protocol, hostname } = new URL(address)
+  if (protocol !== 'https:' || hostname.includes('--')) return
+  const s = store('bot')
+  if ((await s.get('site', { type: 'json' }))?.url !== origin) await s.setJSON('site', { url: origin })
+}
 
 // Starts netlify/functions/worker-background.mjs (it runs up to 15 minutes; this returns at once).
 export async function startWorker(reason) {
-  const base = siteUrl()
-  if (!base) return false
-  try {
-    const res = await fetch(`${base}/.netlify/functions/worker-background`, {
-      method: 'POST',
-      headers: { 'x-social-secret': await internalSecret(), 'content-type': 'application/json' },
-      body: JSON.stringify({ reason }),
-      signal: AbortSignal.timeout(8000),
-    })
-    return res.status === 202 || res.ok
-  } catch (err) {
-    console.error('Could not start the Instagram worker', err)
-    return false
+  const secret = await internalSecret()
+  for (const site of await siteUrls()) {
+    try {
+      const res = await fetch(`${site}/.netlify/functions/worker-background`, {
+        method: 'POST',
+        headers: { 'x-social-secret': secret, 'content-type': 'application/json' },
+        body: JSON.stringify({ reason, account: account().id, site }),
+        signal: AbortSignal.timeout(8000),
+      })
+      if (res.ok) return true
+      console.error(`Could not start the Instagram worker at ${site}: ${res.status}`)
+    } catch (err) {
+      console.error(`Could not start the Instagram worker at ${site}`, err)
+    }
   }
+  return false
 }

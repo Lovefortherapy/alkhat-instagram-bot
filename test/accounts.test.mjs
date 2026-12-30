@@ -74,7 +74,8 @@ test('a token already used for one account is refused for the other', async () =
   assert.equal((await call('love', { action: 'connect', token: 'IGAA_LOVETOKEN_abcdefghij' })).connection.username, 'love.test')
 })
 
-test('an approved post goes to its own Instagram only', async () => {
+test('an approved post goes to its own Instagram only', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T07:00:00Z') })
   const reel = (await call('love')).posts.find((p) => p.starterId === 'love-reel-breathe')
   await call('love', { action: 'approve', id: reel.id })
   const now = Math.max(Date.parse(reel.slot), Date.now()) + 60000

@@ -25,6 +25,7 @@ import { sendEmail } from './email.mjs'
 const LATE_LIMIT_MS = 3 * 60 * 60 * 1000 // an approved post may go out up to 3 hours after its time
 const LOCK_MS = 14 * 60 * 1000
 const MAX_NEW_PER_RUN = 4
+const ASKED_FOR = 2 // "Write drafts now" makes this many, also when enough posts are waiting
 
 async function takeLock() {
   const s = social()
@@ -38,7 +39,8 @@ async function takeLock() {
 }
 const releaseLock = () => social().delete('worker-lock')
 
-export async function runSocial({ now = Date.now() } = {}) {
+// asked: a person pressed "Write drafts now" (or uploaded new work) for this account.
+export async function runSocial({ now = Date.now(), asked = false } = {}) {
   if (!(await takeLock())) return { skipped: 'another run is working' }
   const report = { published: 0, drafted: 0, moved: 0, errors: [] }
   try {
@@ -72,7 +74,7 @@ export async function runSocial({ now = Date.now() } = {}) {
       try {
         const result = await publishMedia(connection, {
           mediaType: post.mediaType || 'image',
-          mediaUrl: mediaUrl(post),
+          mediaUrl: await mediaUrl(post),
           caption: fullCaption(post),
           altText: post.altText,
         })
@@ -104,6 +106,7 @@ export async function runSocial({ now = Date.now() } = {}) {
     // New photos and videos become posts soon, also when the next times are taken by planned posts:
     // they get the first open times after those (up to `ahead` of them waiting at once).
     if (account().id === 'alkhat') wanted = Math.max(wanted, settings.ahead - posts.filter((p) => holdsSlot(p) && p.imageSource === 'photo').length)
+    if (asked) wanted = Math.max(wanted, ASKED_FOR)
     const free = openSlots(settings, posts, Math.min(wanted, MAX_NEW_PER_RUN), now)
     const fresh = []
     let readyMade = ''
@@ -286,7 +289,7 @@ async function captionOwnPost(settings, post, posts) {
 
 async function notify(settings, fresh) {
   if (!settings.notifyEmail) return
-  const link = `${siteUrl()}/?account=${account().id}`
+  const link = `${await siteUrl()}/?account=${account().id}`
   const n = fresh.length
   const times = fresh.map((p) => `- ${slotLabel(p.slot, settings.timezone)}`).join('\n')
   const text = `${n} new Instagram ${n === 1 ? 'post is' : 'posts are'} ready for ${settings.business.name}.\n\nPlanned for:\n${times}\n\nNothing is posted until you approve it. Review them here: ${link}`

@@ -145,12 +145,18 @@ function renderTop() {
   const run = data.status?.lastRun
     ? el('p', { className: 'meta', textContent: `Bot last ran ${new Date(data.status.lastRun).toLocaleString()}.` + (data.status.errors?.length ? ' Problem: ' + data.status.errors.join(' ') : '') })
     : null
+  // It runs every 15 minutes, so a long silence means it cannot start.
+  const quiet = run && Date.now() - Date.parse(data.status.lastRun) > 60 * 60 * 1000
+    ? el('div', { className: 'warn-line', textContent: '⚠️ The bot has not run for over an hour. Press Write drafts now to start it.' }) : null
+  const waiting = data.posts.filter((p) => p.status === 'draft').length
+  const full = waiting >= data.settings.ahead
+    ? el('p', { className: 'meta', textContent: `${waiting} drafts are waiting for you, so the bot is not adding more by itself. Approve or delete some, or press Write drafts now for 2 more.` }) : null
   const make = el('button', { className: 'btn small', type: 'button', textContent: 'Write drafts now' })
   make.onclick = () => act(make, { action: 'make-drafts' }, {
-    status: 'The bot is writing drafts for the free posting times. They appear here in a minute or two.',
+    status: 'The bot is writing new drafts. They appear here in a few minutes.',
     after: () => { const before = data.posts.length; watch((d) => d.posts.length > before) },
   })
-  box.append(...[conn, gem, photos, times, run].filter(Boolean), el('div', { className: 'row-left' }, make, el('span', { id: 'working', className: 'meta hidden', textContent: '⏳ The bot is working…' })))
+  box.append(...[conn, gem, photos, quiet, times, full, run].filter(Boolean), el('div', { className: 'row-left' }, make, el('span', { id: 'working', className: 'meta hidden', textContent: '⏳ The bot is working…' })))
 }
 
 /* ---------- posts ---------- */
@@ -268,14 +274,18 @@ function renderPosts() {
 function renderLibrary() {
   const box = $('libraryBody')
   box.innerHTML = ''
-  if (!data.library.length) box.append(el('p', { className: 'empty', textContent: current.ui.noPhotos }))
+  // A photo or video leaves the list once a post uses it. It is kept, and comes back if that draft is deleted.
+  const shown = data.library.filter((p) => !p.usedBy || p.usedBy === 'unreadable')
+  const used = data.library.length - shown.length
+  if (!shown.length) box.append(el('p', { className: 'empty', textContent: used ? 'Everything you uploaded has been used. Upload more for the next posts.' : current.ui.noPhotos }))
+  if (used) box.append(el('p', { className: 'meta', textContent: `${used} already used in posts, so not shown here. If you delete a draft, its photos and videos come back.` }))
   const grid = el('div', { className: 'lib-grid' })
-  data.library.forEach((photo) => {
+  shown.forEach((photo) => {
     const del = el('button', { className: 'lib-del', type: 'button', textContent: '✕', title: 'Delete', ariaLabel: 'Delete' })
     del.onclick = () => { if (confirmInline(del, photo.videoKey ? 'Delete this video?' : 'Delete this photo?')) act(del, { action: 'delete-photo', id: photo.id }) }
     grid.append(el('figure', { className: 'lib-item' },
       photo.imageKey ? el('img', { src: imageUrl(photo.imageKey), alt: photo.videoKey ? 'Uploaded video' : 'Uploaded photo', loading: 'lazy' }) : el('div', { className: 'lib-video', textContent: '🎬' }),
-      el('figcaption', { textContent: (photo.videoKey ? '🎬 ' : '') + (photo.usedBy === 'unreadable' ? 'Could not be read' : photo.usedBy ? 'Used in a post' : 'Not used yet') }), del))
+      el('figcaption', { textContent: (photo.videoKey ? '🎬 ' : '') + (photo.usedBy ? 'Could not be read' : 'Not used yet') }), del))
   })
   box.append(grid)
 }
