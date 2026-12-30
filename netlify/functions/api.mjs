@@ -6,7 +6,7 @@
 //     save { id, caption, hashtags }   approve { id, caption, hashtags }   unapprove { id }
 //     redo { id }      remove a draft and write a different one for its time
 //     post-now { id }  approve and publish at once
-//     make-drafts      run the worker now (fills free posting times)
+//     make-drafts      run the worker now: fills free posting times, and makes at least two more posts
 //     upload-photo { data }  a JPEG (base64), already resized by the page
 //     upload-clip { videoKey, picture }  a video of the work (after video-start and the upload); picture: a frame of it, or none
 //     delete-photo { id }
@@ -20,7 +20,7 @@ import { aiConfigured } from '../lib/writer.mjs'
 import { connect, disconnect, getConnection } from '../lib/instagram.mjs'
 import {
   allPosts, cleanHashtags, cleanSettings, deleteVideo, firstFreeSlot, getPost, getSettings, holdsSlot, images, isJpeg, libraryPhotos, makeWay,
-  MAX_VIDEO_BYTES, newImageKey, newPost, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
+  MAX_VIDEO_BYTES, newImageKey, newPost, rememberSite, removePost, saveImage, savePost, saveSettings, social, startWorker, VIDEO_PART_BYTES, videos,
 } from '../lib/store.mjs'
 import { upcomingSlots } from '../lib/time.mjs'
 import { starterFor } from '../lib/starter.mjs'
@@ -29,6 +29,7 @@ import { account, isAccount, withAccount } from '../lib/account.mjs'
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 const MAX_LIBRARY = 200
+const unusedCount = async () => (await libraryPhotos()).filter((p) => !p.usedBy).length
 
 async function state() {
   await makeWay(await getSettings())
@@ -79,6 +80,7 @@ export default async (req) => {
 async function handle(req) {
   if (!(await signedIn(req))) return fail(401, 'Please sign in.')
   if (!sameOrigin(req)) return fail(403, 'Wrong origin')
+  await rememberSite(req.url)
 
   if (req.method === 'GET') return json(await state())
   if (req.method !== 'POST') return fail(405, 'Method not allowed')
@@ -145,12 +147,13 @@ async function handle(req) {
     }
     case 'make-drafts':
       if (!aiConfigured() && account().id === 'love') return fail(400, 'No AI key is set in Netlify, so the bot cannot write posts yet.')
+      if (account().id === 'alkhat' && !(await unusedCount())) return fail(400, 'Every photo and video has been used. Upload new ones under Photos and videos of your work, and the bot makes the next posts from them.')
       if (!(await startWorker('make-drafts'))) return fail(502, 'Could not start the bot. Please try again.')
       break
     case 'upload-photo': {
       const bytes = typeof body.data === 'string' && body.data.length < MAX_PHOTO_BYTES * 1.4 ? Buffer.from(body.data, 'base64') : null
       if (!bytes || !isJpeg(bytes) || bytes.length > MAX_PHOTO_BYTES) return fail(400, 'Please upload a JPEG photo under 8 MB.')
-      if ((await libraryPhotos()).length >= MAX_LIBRARY) return fail(400, `The library holds ${MAX_LIBRARY} photos. Delete some first.`)
+      if ((await unusedCount()) >= MAX_LIBRARY) return fail(400, `The library holds ${MAX_LIBRARY} unused photos. Delete some first.`)
       const imageKey = await saveImage(bytes)
       const id = imageKey.slice(0, 12)
       await social().setJSON(`library/${id}`, { id, imageKey, uploadedAt: new Date().toISOString(), usedBy: null })
@@ -158,7 +161,7 @@ async function handle(req) {
     }
     case 'upload-clip': {
       if (account().id !== 'alkhat') return fail(400, 'Videos of the work are only for Al Khat. Use Add your own post here.')
-      if ((await libraryPhotos()).length >= MAX_LIBRARY) return fail(400, `The library holds ${MAX_LIBRARY} photos and videos. Delete some first.`)
+      if ((await unusedCount()) >= MAX_LIBRARY) return fail(400, `The library holds ${MAX_LIBRARY} unused photos and videos. Delete some first.`)
       const { videoKey, error } = await finishUpload(body.videoKey)
       if (error) return fail(400, error)
       const picture = typeof body.picture === 'string' && body.picture.length < MAX_PHOTO_BYTES * 1.4 ? Buffer.from(body.picture, 'base64') : null
